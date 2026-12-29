@@ -68,6 +68,7 @@ const clArchive = JSON.parse(readFileSync('data/archive/centurylink-20261227.jso
   assert.deepEqual(clArchive.organizerNames, ['社畜']);
   // Post-event song corrections are recorded with the snapshot and change nothing but the song.
   assert.deepEqual(clArchive.corrections, corrections['centurylink-20261227']);
+  assert.ok(clArchive.corrections.every(c => c.note.trim()), 'Corrections are explained publicly');
   assert.deepEqual(match('G10').picks, [['cl-18'], ['cl-7']]);
   assert.deepEqual(match('G10').scores[0], { songId: 'cl-18', a: 953000, b: 990810 });
 }

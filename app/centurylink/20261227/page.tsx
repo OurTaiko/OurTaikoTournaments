@@ -4,7 +4,7 @@
 import Link from "next/link";
 import SiteFooter from "@/components/site-footer";
 import { useEffect, useState } from "react";
-import { CalendarDays, Drum, GitBranch, ListOrdered, MapPin, Medal, Music2, Trophy, UsersRound } from "lucide-react";
+import { CalendarDays, Drum, GitBranch, Info, ListOrdered, MapPin, Medal, Music2, Trophy, UsersRound } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import ClMatchSummary from "@/components/centurylink/cl-match-summary";
@@ -23,6 +23,8 @@ const tournament = archive.tournament as CenturyLink;
 const catalog = archive.catalog as SongCatalog;
 const pools: Record<ClStage, string[]> = archive.pools;
 const standings = clStandings(tournament);
+/** Public remarks on results whose songs were corrected after the event. */
+const matchNote = (id: string) => archive.corrections.find(c => c.matchId === id)?.note;
 
 const poolTitle = "text-[15px] mt-0 mb-3 flex gap-2 items-baseline";
 const poolNote = "text-muted-foreground text-[12px] font-medium";
@@ -66,7 +68,7 @@ export default function CenturyLinkPage() {
           aria-label={`${m.id} ${definition.title} ${name(m.a)} 对 ${name(m.b)}`}>
           <span className={s.matchMeta}>
             <span><b className="text-foreground font-semibold">{m.id}</b> · {definition.title}</span>
-            <span className={s.matchStatus}>已结束</span>
+            <span className={s.matchStatus}>已结束{matchNote(m.id) && <b className="font-semibold text-primary">· 有备注</b>}</span>
           </span>
           {(["a", "b"] as const).map((side, i) => {
             const won = m.winner === m[side];
@@ -292,6 +294,9 @@ export default function CenturyLinkPage() {
                 <span className={s.contestantsVs}>VS</span>
               </div>
               <p className={s.ratingSource}>{clDefinition(selected.id).eliminates ? `本场败者获得${clDefinition(selected.id).eliminates}` : selected.id === "G12" ? "本场败者进入败者组决赛" : "本场败者进入败者组"}</p>
+              {matchNote(selected.id) && <p role="note" className="mb-6 flex items-start gap-2 rounded-[10px] border border-line bg-soft-yellow p-3.5 text-[13px] leading-[1.8]">
+                <Info size={16} aria-hidden="true" className="mt-1 shrink-0 text-primary" /><span className="min-w-0"><b>备注：</b>{matchNote(selected.id)}</span>
+              </p>}
               <ClMatchSummary tournament={tournament} match={selected} catalog={catalog} />
             </div>
           )}
