@@ -28,7 +28,7 @@ OurTaiko 社区的太鼓赛事网站：Next.js 16（App Router，webpack 构建�
 - **改页面 / 样式：** 在本地启动隔离演示服务（命令见 README「本地开发」，务必清空 `MONGODB_URI`），桌面和 375–390px 手机视口各看一遍，确认无横向滚动和控制台错误。
 - **添加相册照片：** 照片放进 `public/<系列>/<届次>/`，在 `data/gallery/<赛事 ID>.json` 写 `file` / `alt` / `caption` 并放进章节，然后运行 `node scripts/gallery-metadata.mjs data/gallery/<赛事 ID>.json` 生成尺寸和模糊占位，最后 `node tests/gallery.test.mjs`。不要在 `lib/gallery.ts` 里逐个导入照片；不要手改 `width` / `height` / `blurDataURL`。
 - **添加新赛事：** 按 README「新赛事接入」：目录条目、独立页面、服务端作用域与权限策略缺一不可，仅加卡片不会启用后端。
-- **赛事结束后存档：** 只用 `scripts/archive-tournament.mjs` 从公开接口生成，不要手写存档 JSON。
+- **赛事结束后存档：** 只用 `scripts/archive-tournament.mjs` 从公开接口生成，不要手写存档 JSON；赛后确认的曲目录入错误登记到 `data/archive-corrections.json` 后重新生成。
 - **改规则 / 存储 / 权限：** 先读维护手册对应章节，按第 6 节验证矩阵选测试；不要用正式赛事录分或重置来验证。
 
 ### 新手容易踩的坑
