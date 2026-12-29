@@ -1,0 +1,1022 @@
+{
+  "id": "centurylink-20261227",
+  "archivedAt": "2026-12-29T18:56:09.979Z",
+  "source": "https://tournaments.ourtaiko.org/api/tournaments/centurylink/20261227",
+  "organizerNames": [
+    "社畜"
+  ],
+  "tournament": {
+    "format": "centurylink",
+    "revision": 225,
+    "updatedAt": "2026-12-27T09:48:01.320Z",
+    "players": [
+      {
+        "id": "cl-adb4de13-e20e-4170-8b7e-fe876057a93c",
+        "name": "涵",
+        "rankingScore": 1002420
+      },
+      {
+        "id": "cl-56866906-dcff-4147-bd09-835429e6bc8e",
+        "name": "超甜酱",
+        "rankingScore": 998460
+      },
+      {
+        "id": "cl-aab8e203-9a73-480c-b99d-8875e16464bf",
+        "name": "露露",
+        "rankingScore": 994820
+      },
+      {
+        "id": "cl-574c7a5a-f32f-4447-a24d-346f05407084",
+        "name": "Olaf",
+        "rankingScore": 947370
+      },
+      {
+        "id": "cl-eb65a784-2828-4444-be2e-510159e5d5d7",
+        "name": "Quber",
+        "rankingScore": 992100
+      },
+      {
+        "id": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "name": "Miro",
+        "rankingScore": 994590
+      },
+      {
+        "id": "cl-a92eb0b8-32b8-42bc-9a58-b1040f0287d0",
+        "name": "月隐丛云",
+        "rankingScore": 878170
+      },
+      {
+        "id": "cl-cb7a1bca-5dd4-4ff2-8ec5-d28ad4b85af4",
+        "name": "牢机长",
+        "rankingScore": 870720
+      }
+    ],
+    "ranking": {
+      "status": "complete",
+      "seeds": [
+        "cl-adb4de13-e20e-4170-8b7e-fe876057a93c",
+        "cl-56866906-dcff-4147-bd09-835429e6bc8e",
+        "cl-aab8e203-9a73-480c-b99d-8875e16464bf",
+        "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "cl-eb65a784-2828-4444-be2e-510159e5d5d7",
+        "cl-574c7a5a-f32f-4447-a24d-346f05407084",
+        "cl-a92eb0b8-32b8-42bc-9a58-b1040f0287d0",
+        "cl-cb7a1bca-5dd4-4ff2-8ec5-d28ad4b85af4"
+      ],
+      "updatedAt": "2026-12-27T07:07:52.985Z"
+    },
+    "matches": [
+      {
+        "id": "G1",
+        "group": "main",
+        "round": 1,
+        "index": 1,
+        "a": "cl-adb4de13-e20e-4170-8b7e-fe876057a93c",
+        "b": "cl-cb7a1bca-5dd4-4ff2-8ec5-d28ad4b85af4",
+        "status": "complete",
+        "winner": "cl-adb4de13-e20e-4170-8b7e-fe876057a93c",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-6"
+          ],
+          [
+            "cl-7"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-5"
+          ],
+          [
+            "cl-2"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-5",
+            "a": 1003100,
+            "b": 915800
+          },
+          {
+            "songId": "cl-2",
+            "a": 989000,
+            "b": 932900
+          }
+        ],
+        "updatedAt": "2026-12-27T07:19:33.649Z",
+        "revision": 122
+      },
+      {
+        "id": "G2",
+        "group": "main",
+        "round": 1,
+        "index": 2,
+        "a": "cl-56866906-dcff-4147-bd09-835429e6bc8e",
+        "b": "cl-a92eb0b8-32b8-42bc-9a58-b1040f0287d0",
+        "status": "complete",
+        "winner": "cl-56866906-dcff-4147-bd09-835429e6bc8e",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-8"
+          ],
+          [
+            "cl-3"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-10"
+          ],
+          [
+            "cl-7"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-10",
+            "a": 1013970,
+            "b": 891770
+          },
+          {
+            "songId": "cl-7",
+            "a": 1002610,
+            "b": 968100
+          }
+        ],
+        "updatedAt": "2026-12-27T07:26:24.457Z",
+        "revision": 127
+      },
+      {
+        "id": "G3",
+        "group": "main",
+        "round": 1,
+        "index": 3,
+        "a": "cl-aab8e203-9a73-480c-b99d-8875e16464bf",
+        "b": "cl-574c7a5a-f32f-4447-a24d-346f05407084",
+        "status": "complete",
+        "winner": "cl-574c7a5a-f32f-4447-a24d-346f05407084",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-6"
+          ],
+          [
+            "cl-5"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-8"
+          ],
+          [
+            "cl-10"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-8",
+            "a": 974170,
+            "b": 992080
+          },
+          {
+            "songId": "cl-10",
+            "a": 1011530,
+            "b": 995260
+          }
+        ],
+        "updatedAt": "2026-12-27T07:33:56.554Z",
+        "revision": 133
+      },
+      {
+        "id": "G4",
+        "group": "main",
+        "round": 1,
+        "index": 4,
+        "a": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "b": "cl-eb65a784-2828-4444-be2e-510159e5d5d7",
+        "status": "complete",
+        "winner": "cl-eb65a784-2828-4444-be2e-510159e5d5d7",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-10"
+          ],
+          [
+            "cl-5"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-2"
+          ],
+          [
+            "cl-6"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-2",
+            "a": 998900,
+            "b": 979900
+          },
+          {
+            "songId": "cl-6",
+            "a": 981970,
+            "b": 1004210
+          }
+        ],
+        "updatedAt": "2026-12-27T07:39:47.899Z",
+        "revision": 139
+      },
+      {
+        "id": "G5",
+        "group": "main",
+        "round": 1,
+        "index": 5,
+        "a": "cl-cb7a1bca-5dd4-4ff2-8ec5-d28ad4b85af4",
+        "b": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "status": "complete",
+        "winner": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-10"
+          ],
+          [
+            "cl-5"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-4"
+          ],
+          [
+            "cl-3"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-4",
+            "a": 935060,
+            "b": 992660
+          },
+          {
+            "songId": "cl-3",
+            "a": 946300,
+            "b": 991690
+          }
+        ],
+        "updatedAt": "2026-12-27T07:47:50.741Z",
+        "revision": 144
+      },
+      {
+        "id": "G6",
+        "group": "main",
+        "round": 1,
+        "index": 6,
+        "a": "cl-a92eb0b8-32b8-42bc-9a58-b1040f0287d0",
+        "b": "cl-aab8e203-9a73-480c-b99d-8875e16464bf",
+        "status": "complete",
+        "winner": "cl-aab8e203-9a73-480c-b99d-8875e16464bf",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-10"
+          ],
+          [
+            "cl-6"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-2"
+          ],
+          [
+            "cl-9"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-2",
+            "a": 939200,
+            "b": 960200
+          },
+          {
+            "songId": "cl-9",
+            "a": 942100,
+            "b": 989600
+          }
+        ],
+        "updatedAt": "2026-12-27T07:53:22.690Z",
+        "revision": 149
+      },
+      {
+        "id": "G7",
+        "group": "main",
+        "round": 2,
+        "index": 7,
+        "a": "cl-adb4de13-e20e-4170-8b7e-fe876057a93c",
+        "b": "cl-eb65a784-2828-4444-be2e-510159e5d5d7",
+        "status": "complete",
+        "winner": "cl-eb65a784-2828-4444-be2e-510159e5d5d7",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-6"
+          ],
+          [
+            "cl-17"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-14"
+          ],
+          [
+            "cl-18"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-14",
+            "a": 995310,
+            "b": 1002040
+          },
+          {
+            "songId": "cl-18",
+            "a": 985340,
+            "b": 981100
+          },
+          {
+            "songId": "special:stage2",
+            "a": 988020,
+            "b": 992700
+          }
+        ],
+        "updatedAt": "2026-12-27T08:06:36.534Z",
+        "revision": 157
+      },
+      {
+        "id": "G8",
+        "group": "main",
+        "round": 2,
+        "index": 8,
+        "a": "cl-56866906-dcff-4147-bd09-835429e6bc8e",
+        "b": "cl-574c7a5a-f32f-4447-a24d-346f05407084",
+        "status": "complete",
+        "winner": "cl-56866906-dcff-4147-bd09-835429e6bc8e",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-14"
+          ],
+          [
+            "cl-18"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-17"
+          ],
+          [
+            "cl-15"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-17",
+            "a": 991520,
+            "b": 955140
+          },
+          {
+            "songId": "cl-15",
+            "a": 990340,
+            "b": 984540
+          },
+          {
+            "songId": "special:stage2",
+            "a": 998290,
+            "b": 949190
+          }
+        ],
+        "updatedAt": "2026-12-27T08:15:59.581Z",
+        "revision": 165
+      },
+      {
+        "id": "G9",
+        "group": "main",
+        "round": 2,
+        "index": 9,
+        "a": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "b": "cl-574c7a5a-f32f-4447-a24d-346f05407084",
+        "status": "complete",
+        "winner": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-14"
+          ],
+          [
+            "cl-18"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-13"
+          ],
+          [
+            "cl-7"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-13",
+            "a": 993320,
+            "b": 969620
+          },
+          {
+            "songId": "cl-7",
+            "a": 1013380,
+            "b": 1013100
+          },
+          {
+            "songId": "special:stage2",
+            "a": 975930,
+            "b": 962310
+          }
+        ],
+        "updatedAt": "2026-12-27T08:37:09.485Z",
+        "revision": 181
+      },
+      {
+        "id": "G10",
+        "group": "main",
+        "round": 2,
+        "index": 10,
+        "a": "cl-aab8e203-9a73-480c-b99d-8875e16464bf",
+        "b": "cl-adb4de13-e20e-4170-8b7e-fe876057a93c",
+        "status": "complete",
+        "winner": "cl-adb4de13-e20e-4170-8b7e-fe876057a93c",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-16"
+          ],
+          [
+            "cl-17"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-15"
+          ],
+          [
+            "cl-7"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-15",
+            "a": 953000,
+            "b": 990810
+          },
+          {
+            "songId": "cl-7",
+            "a": 987780,
+            "b": 1013230
+          },
+          {
+            "songId": "special:stage2",
+            "a": 988530,
+            "b": 976940
+          }
+        ],
+        "updatedAt": "2026-12-27T08:26:40.452Z",
+        "revision": 174
+      },
+      {
+        "id": "G11",
+        "group": "main",
+        "round": 2,
+        "index": 11,
+        "a": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "b": "cl-adb4de13-e20e-4170-8b7e-fe876057a93c",
+        "status": "complete",
+        "winner": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-10"
+          ],
+          [
+            "cl-17"
+          ]
+        ],
+        "picks": [
+          [
+            "cl-5"
+          ],
+          [
+            "cl-16"
+          ]
+        ],
+        "scores": [
+          {
+            "songId": "cl-5",
+            "a": 1009900,
+            "b": 1009000
+          },
+          {
+            "songId": "cl-16",
+            "a": 994040,
+            "b": 993600
+          },
+          {
+            "songId": "special:fourth",
+            "a": 995180,
+            "b": 992840
+          }
+        ],
+        "updatedAt": "2026-12-27T08:52:19.686Z",
+        "revision": 188
+      },
+      {
+        "id": "G12",
+        "group": "main",
+        "round": 3,
+        "index": 12,
+        "a": "cl-eb65a784-2828-4444-be2e-510159e5d5d7",
+        "b": "cl-56866906-dcff-4147-bd09-835429e6bc8e",
+        "status": "complete",
+        "winner": "cl-56866906-dcff-4147-bd09-835429e6bc8e",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-29"
+          ],
+          [
+            "cl-32"
+          ]
+        ],
+        "picks": [
+          [],
+          []
+        ],
+        "scores": [
+          {
+            "songId": "cl-23",
+            "a": 908950,
+            "b": 983240
+          },
+          {
+            "songId": "cl-20",
+            "a": 1005280,
+            "b": 971760
+          },
+          {
+            "songId": "cl-25",
+            "a": 913710,
+            "b": 965140
+          },
+          {
+            "songId": "cl-31",
+            "a": 890860,
+            "b": 916920
+          }
+        ],
+        "updatedAt": "2026-12-27T09:06:46.151Z",
+        "revision": 200
+      },
+      {
+        "id": "G13",
+        "group": "main",
+        "round": 3,
+        "index": 13,
+        "a": "cl-eb65a784-2828-4444-be2e-510159e5d5d7",
+        "b": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "status": "complete",
+        "winner": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-29"
+          ],
+          [
+            "cl-30"
+          ]
+        ],
+        "picks": [
+          [],
+          []
+        ],
+        "scores": [
+          {
+            "songId": "cl-19",
+            "a": 980540,
+            "b": 919580
+          },
+          {
+            "songId": "cl-27",
+            "a": 941770,
+            "b": 760210
+          },
+          {
+            "songId": "cl-23",
+            "a": 909620,
+            "b": 946650
+          },
+          {
+            "songId": "cl-21",
+            "a": 928750,
+            "b": 936550
+          },
+          {
+            "songId": "special:losersFinal",
+            "a": 937960,
+            "b": 984650
+          }
+        ],
+        "updatedAt": "2026-12-27T09:32:00.663Z",
+        "revision": 216
+      },
+      {
+        "id": "G14",
+        "group": "main",
+        "round": 3,
+        "index": 14,
+        "a": "cl-56866906-dcff-4147-bd09-835429e6bc8e",
+        "b": "cl-58b01e4a-8c80-4f02-9d49-4ea2c1dee209",
+        "status": "complete",
+        "winner": "cl-56866906-dcff-4147-bd09-835429e6bc8e",
+        "station": "A",
+        "published": true,
+        "bans": [
+          [
+            "cl-32",
+            "cl-30"
+          ],
+          [
+            "cl-29"
+          ]
+        ],
+        "picks": [
+          [],
+          []
+        ],
+        "scores": [
+          {
+            "songId": "cl-26",
+            "a": 909800,
+            "b": 945200
+          },
+          {
+            "songId": "cl-23",
+            "a": 976700,
+            "b": 971210
+          },
+          {
+            "songId": "cl-31",
+            "a": 915070,
+            "b": 867670
+          },
+          {
+            "songId": "cl-28",
+            "a": 979180,
+            "b": 937720
+          }
+        ],
+        "updatedAt": "2026-12-27T09:48:01.320Z",
+        "revision": 225
+      }
+    ]
+  },
+  "catalog": {
+    "cl-1": {
+      "songID": 351,
+      "difficultyIndex": 4,
+      "id": "cl-1",
+      "title": "EDY -Electrical Dancing Yoga-",
+      "stars": 9
+    },
+    "cl-2": {
+      "songID": 549,
+      "difficultyIndex": 4,
+      "id": "cl-2",
+      "title": "KAGUTSUCHI",
+      "stars": 9
+    },
+    "cl-3": {
+      "songID": 96,
+      "difficultyIndex": 4,
+      "id": "cl-3",
+      "title": "千鼓千鼓",
+      "stars": 9
+    },
+    "cl-4": {
+      "songID": 1163,
+      "difficultyIndex": 4,
+      "id": "cl-4",
+      "title": "白日梦，溶入雾雨中",
+      "stars": 9
+    },
+    "cl-5": {
+      "songID": 310,
+      "difficultyIndex": 5,
+      "id": "cl-5",
+      "title": "脑浆炸裂GIRL",
+      "stars": 9
+    },
+    "cl-6": {
+      "songID": 975,
+      "difficultyIndex": 4,
+      "id": "cl-6",
+      "title": "幾望の月",
+      "stars": 9
+    },
+    "cl-7": {
+      "songID": 641,
+      "difficultyIndex": 4,
+      "id": "cl-7",
+      "title": "VICTORIA",
+      "stars": 10
+    },
+    "cl-8": {
+      "songID": 574,
+      "difficultyIndex": 4,
+      "id": "cl-8",
+      "title": "SstTAarR*",
+      "stars": 10
+    },
+    "cl-9": {
+      "songID": 929,
+      "difficultyIndex": 4,
+      "id": "cl-9",
+      "title": "waitin' for u",
+      "stars": 10
+    },
+    "cl-10": {
+      "songID": 1106,
+      "difficultyIndex": 4,
+      "id": "cl-10",
+      "title": "Libera Ray",
+      "stars": 10
+    },
+    "cl-11": {
+      "songID": 673,
+      "difficultyIndex": 4,
+      "id": "cl-11",
+      "title": "No Gravity",
+      "stars": 10
+    },
+    "cl-12": {
+      "songID": 181,
+      "difficultyIndex": 4,
+      "id": "cl-12",
+      "title": "8OROCHI",
+      "stars": 10
+    },
+    "cl-13": {
+      "songID": 427,
+      "difficultyIndex": 4,
+      "id": "cl-13",
+      "title": "God Ray",
+      "stars": 10
+    },
+    "cl-14": {
+      "songID": 881,
+      "difficultyIndex": 5,
+      "id": "cl-14",
+      "title": "MEGALOVANIA",
+      "stars": 10
+    },
+    "cl-15": {
+      "songID": 630,
+      "difficultyIndex": 4,
+      "id": "cl-15",
+      "title": "天照",
+      "stars": 10
+    },
+    "cl-16": {
+      "songID": 1100,
+      "difficultyIndex": 5,
+      "id": "cl-16",
+      "title": "Kill My Fortune",
+      "stars": 10
+    },
+    "cl-17": {
+      "songID": 1042,
+      "difficultyIndex": 4,
+      "id": "cl-17",
+      "title": "刻龙 ～Kokuryu～",
+      "stars": 10
+    },
+    "cl-18": {
+      "songID": 164,
+      "difficultyIndex": 5,
+      "id": "cl-18",
+      "title": "Got more raves？",
+      "stars": 10
+    },
+    "cl-19": {
+      "songID": 1419,
+      "difficultyIndex": 4,
+      "id": "cl-19",
+      "title": "vs.VIGVANGS",
+      "stars": 10
+    },
+    "cl-20": {
+      "songID": 1237,
+      "difficultyIndex": 5,
+      "id": "cl-20",
+      "title": "Mood Swing",
+      "stars": 10
+    },
+    "cl-21": {
+      "songID": 958,
+      "difficultyIndex": 5,
+      "id": "cl-21",
+      "title": "The ephemeral dances in the primordial",
+      "stars": 10
+    },
+    "cl-22": {
+      "songID": 1498,
+      "difficultyIndex": 4,
+      "id": "cl-22",
+      "title": "Remnath",
+      "stars": 10
+    },
+    "cl-23": {
+      "songID": 892,
+      "difficultyIndex": 4,
+      "id": "cl-23",
+      "title": "幕末维新谭",
+      "stars": 10
+    },
+    "cl-24": {
+      "songID": 869,
+      "difficultyIndex": 4,
+      "id": "cl-24",
+      "title": "森罗万象",
+      "stars": 10
+    },
+    "cl-25": {
+      "songID": 1391,
+      "difficultyIndex": 5,
+      "id": "cl-25",
+      "title": "EXRiXiS",
+      "stars": 10
+    },
+    "cl-26": {
+      "songID": 972,
+      "difficultyIndex": 5,
+      "id": "cl-26",
+      "title": "Rainbow of La Paz",
+      "stars": 10
+    },
+    "cl-27": {
+      "songID": 1052,
+      "difficultyIndex": 5,
+      "id": "cl-27",
+      "title": "the telescope in virtual reality",
+      "stars": 10
+    },
+    "cl-28": {
+      "songID": 764,
+      "difficultyIndex": 4,
+      "id": "cl-28",
+      "title": "Coquette",
+      "stars": 10
+    },
+    "cl-29": {
+      "songID": 1392,
+      "difficultyIndex": 5,
+      "id": "cl-29",
+      "title": "RAGING FIRE",
+      "stars": 10
+    },
+    "cl-30": {
+      "songID": 1276,
+      "difficultyIndex": 5,
+      "id": "cl-30",
+      "title": "融化",
+      "stars": 10
+    },
+    "cl-31": {
+      "songID": 1249,
+      "difficultyIndex": 5,
+      "id": "cl-31",
+      "title": "尽头的魔法使",
+      "stars": 10
+    },
+    "cl-32": {
+      "songID": 1196,
+      "difficultyIndex": 5,
+      "id": "cl-32",
+      "title": "La MORENA KUMONAI",
+      "stars": 10
+    },
+    "special:ranking": {
+      "songID": 784,
+      "difficultyIndex": 4,
+      "id": "special:ranking",
+      "title": "顶",
+      "stars": 10
+    },
+    "special:stage2": {
+      "songID": 1146,
+      "difficultyIndex": 5,
+      "id": "special:stage2",
+      "title": "Hater",
+      "stars": 10
+    },
+    "special:fourth": {
+      "songID": 960,
+      "difficultyIndex": 4,
+      "id": "special:fourth",
+      "title": "Vixtory",
+      "stars": 10
+    },
+    "special:winnersFinal": {
+      "songID": 685,
+      "difficultyIndex": 4,
+      "id": "special:winnersFinal",
+      "title": "HARDCOREノ心得",
+      "stars": 10
+    },
+    "special:losersFinal": {
+      "songID": 761,
+      "difficultyIndex": 4,
+      "id": "special:losersFinal",
+      "title": "EterNal Ring",
+      "stars": 10
+    },
+    "special:grandFinal": {
+      "songID": 896,
+      "difficultyIndex": 4,
+      "id": "special:grandFinal",
+      "title": "续・糸且曲2000",
+      "stars": 10
+    }
+  },
+  "pools": {
+    "1": [
+      "cl-1",
+      "cl-2",
+      "cl-3",
+      "cl-4",
+      "cl-5",
+      "cl-6",
+      "cl-7",
+      "cl-8",
+      "cl-9",
+      "cl-10"
+    ],
+    "2": [
+      "cl-5",
+      "cl-6",
+      "cl-7",
+      "cl-8",
+      "cl-9",
+      "cl-10",
+      "cl-11",
+      "cl-12",
+      "cl-13",
+      "cl-14",
+      "cl-15",
+      "cl-16",
+      "cl-17",
+      "cl-18"
+    ],
+    "3": [
+      "cl-19",
+      "cl-20",
+      "cl-21",
+      "cl-22",
+      "cl-23",
+      "cl-24",
+      "cl-25",
+      "cl-26",
+      "cl-27",
+      "cl-28",
+      "cl-29",
+      "cl-30",
+      "cl-31",
+      "cl-32"
+    ]
+  }
+}

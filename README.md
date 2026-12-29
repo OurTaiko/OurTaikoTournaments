@@ -6,9 +6,9 @@
 
 赛事相册位于 `/gallery`（按赛事浏览），八猫杯相册位于 `/hachicats/20260927/gallery`；照片在 `public/hachicats/20260927/`，照片描述与章节在 `data/gallery/hachicats-20260927.json`（由 `lib/gallery.ts` 读取），添加方法见维护手册第 15 节。
 
-第二届世纪汇单店赛（CenturyLink）位于 `/centurylink/20261227`，为 8 人双败正赛：管理员录入选手昵称和排位赛分数，确认顺位后按三个阶段 Ban / 选曲 / 抽曲、录分并自动晋级，详见维护手册第 14 节。
+第二届世纪汇单店赛（CenturyLink）为 8 人双败正赛，已于 2026-12-27 结束。`/centurylink/20261227` 现为静态赛果存档，数据来自 `data/archive/centurylink-20261227.json`，包含最终排名、完整对阵、排位赛、曲库与赛事规则，不再轮询接口或提供管理功能；比赛期间的后端与管理组件仍保留在仓库中，详见维护手册第 14 节。
 
-OBS 对阵控件位于 `/<系列>/<日期>/obs`，例如 `/centurylink/20261227/obs`。在 OBS 添加「浏览器」来源并填写完整网址，建议宽 960、高 720，背景透明，无需登录。已公布且进行中的对阵按机台排序，多场每 3 秒轮换、500ms 淡入淡出；单场固定显示，无比赛时显示等待状态。八猫杯控件显示已结束，不轮询赛事接口。使用与验证见维护手册第 17 节（本地实现，尚未发布）。
+OBS 对阵控件位于 `/<系列>/<日期>/obs`，例如 `/centurylink/20261227/obs`。目前两场赛事均已存档，控件只显示「赛事已结束」；以下为进行中赛事的行为。在 OBS 添加「浏览器」来源并填写完整网址，建议宽 960、高 720，背景透明，无需登录。已公布且进行中的对阵按机台排序，多场每 3 秒轮换、500ms 淡入淡出；单场固定显示，无比赛时显示等待状态。使用与验证见维护手册第 17 节（本地实现，尚未发布）。
 
 - 正式网站：[tournaments.ourtaiko.org](https://tournaments.ourtaiko.org)
 - 生产：Next.js / Vercel + MongoDB Atlas，登录使用既有 OurTaiko SSO。
@@ -18,8 +18,8 @@ OBS 对阵控件位于 `/<系列>/<日期>/obs`，例如 `/centurylink/20261227/
 
 | 内容 | 位置 |
 | --- | --- |
-| 页面、对阵图、管理表单 | `app/page.tsx`（目录）、`app/hachicats/20260927/page.tsx`（八猫杯存档）、`app/centurylink/20261227/page.tsx`（世纪汇）、`components/` |
-| 八猫杯赛果存档 | `data/archive/hachicats-20260927.json`，由 `scripts/archive-tournament.mjs` 从公开接口生成 |
+| 页面、对阵图、管理表单 | `app/page.tsx`（目录）、`app/hachicats/20260927/page.tsx`（八猫杯存档）、`app/centurylink/20261227/page.tsx`（世纪汇存档）、`components/` |
+| 赛果存档 | `data/archive/hachicats-20260927.json`、`data/archive/centurylink-20261227.json`，由 `scripts/archive-tournament.mjs` 从公开接口生成 |
 | 后端 HTTP 接口 | `app/api/tournaments/[series]/[edition]/**/route.ts`、`lib/tournament-api/`（世纪汇在 `centurylink.ts`） |
 | 赛事 ID 与后端作用域 | `lib/tournament-scope.ts`（八猫杯 → `hachicats-20260927` / `demo`；世纪汇 → `centurylink-20261227` / `demo-centurylink`） |
 | 世纪汇赛制与规则 | `lib/centurylink.ts`（对阵表、公开过滤）、`lib/centurylink-rules.ts`（服务端校验）、`lib/centurylink.server.ts`（读写与曲库） |
@@ -48,7 +48,7 @@ MONGODB_URI='' MONGODB_DB='' VERCEL='' DEMO_MODE=true \
   npm run dev -- --hostname 127.0.0.1 --port 5192
 ```
 
-访问 `http://127.0.0.1:5192`。八猫杯页面是静态存档，不依赖数据库；接口（如 `/api/tournaments/hachicats/20260927`）仍读取本地 SQLite 演示库，首次访问自动初始化。`127.0.0.1` 与 `localhost` 不要混用。
+访问 `http://127.0.0.1:5192`。八猫杯与世纪汇页面都是静态存档，不依赖数据库；接口（如 `/api/tournaments/hachicats/20260927`）仍读取本地 SQLite 演示库，首次访问自动初始化。`127.0.0.1` 与 `localhost` 不要混用。
 
 ## 常用验证
 
@@ -91,7 +91,7 @@ GitHub `OurTaiko/OurTaikoTournaments` 的 `main` 分支连接 Vercel 项目 `van
 
 管理权限为 `SSO isAdmin || organizers.includes(username) || admins.includes(username)`。主办方自动有本赛事管理权限。网站管理员仍来自原 HachiCats Application 的实时身份查询。数据库名单变化在下次请求生效，无需重新部署。
 
-进行中赛事详情只显示 SSO 昵称；查询失败显示加载失败与重试，绝不回退 username。需要 SSO 支持 独立的 `/internal/v1/users/lookup-by-username` 接口 及本站 Application 的资料查询权限。已结束赛事改用 `data/archive/<赛事 ID>.json` 的 `organizerNames`，不查数据库或 SSO，也不保存账号及管理员名单。八猫杯静态主办方为「涵涵、鵺」。
+进行中赛事详情只显示 SSO 昵称；查询失败显示加载失败与重试，绝不回退 username。需要 SSO 支持 独立的 `/internal/v1/users/lookup-by-username` 接口 及本站 Application 的资料查询权限。已结束赛事改用 `data/archive/<赛事 ID>.json` 的 `organizerNames`，不查数据库或 SSO，也不保存账号及管理员名单。八猫杯静态主办方为「涵涵、鵺」，世纪汇为「社畜」。
 
 已有赛事补充 / 调整人员使用 `scripts/set-tournament-people.mjs`：默认只读预检，写入需提供当前 revision，事务内备份元信息后按版本更新；不重置比赛。具体命令与发布状态见维护手册第 4 节。
 

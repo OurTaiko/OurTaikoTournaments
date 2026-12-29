@@ -19,6 +19,7 @@ try {
     export {db} from './lib/store';
     export {GET as access} from './app/api/tournaments/[series]/[edition]/access/route';
     export {GET as organizers} from './app/api/tournaments/[series]/[edition]/organizers/route';
+    export {liveOrganizerNames} from './lib/tournament-api/organizers';
   `, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'cjs', conditions: ['react-server'], outfile: dir + '/test.cjs',
 
   });
@@ -102,22 +103,20 @@ try {
     assert.equal(options.headers['X-Service-Key'],'test-only');
     return Response.json({users:[{username:'fei',nickname:'测试昵称'}, {username:'unrelated',nickname:'ignored'}]});
   };
-  const liveContext=()=>context('centurylink','20261227');
-  const response=await api.organizers(new Request(process.env.APP_ORIGIN),liveContext());
-  assert.deepEqual(await response.json(),{organizerNames:['测试昵称']});
-  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  // Every registered event is archived, so exercise the lookup for live events directly.
+  assert.deepEqual(await api.liveOrganizerNames(century),['测试昵称']);
   const getPeople=db.getTournamentPeople;
   db.getTournamentPeople=async()=>{throw Error('Archive must not read the database')};
-  assert.deepEqual(await (await api.organizers(req(),context())).json(),{organizerNames:['涵涵','鵺']});
+  const response=await api.organizers(req(),context());
+  assert.deepEqual(await response.json(),{organizerNames:['涵涵','鵺']});
+  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  assert.deepEqual(await (await api.organizers(req(),context('centurylink','20261227'))).json(),{organizerNames:['社畜']});
   db.getTournamentPeople=getPeople;
   assert.equal((await api.organizers(req(),context('unknown'))).status,404);
   assert.equal(lookupCalls,1,'Unknown and archived events must not query SSO');
   globalThis.fetch=async()=>Response.json({users:[{username:'Nue',nickname:'改名后'}, {username:'grace0512',nickname:17}]});
   await assert.rejects(api.organizerNicknames(['grace0512','Nue']),error=>error.status===503);
-  const missing=await api.organizers(req(),liveContext());
-  assert.equal(missing.status,503);
-  const missingBody=await missing.text();
-  assert(!missingBody.includes('grace0512') && !missingBody.includes('Nue'));
+  await assert.rejects(api.liveOrganizerNames(hachi),error=>error.status===503 && !error.message.includes('grace0512') && !error.message.includes('Nue'));
   globalThis.fetch=async()=>Response.json({users:[{username:'Nue',nickname:'改名后'}, {username:'grace0512',nickname:'主办昵称'}]});
   assert.deepEqual(await api.organizerNicknames(['grace0512','Nue']),['主办昵称','改名后']);
   for (const fallback of [async()=>{throw Error('offline')},async()=>new Response('',{status:403}),async()=>Response.json({users:null})]) {

@@ -14,7 +14,21 @@ export function tournamentApiPath(tournamentId: string) {
   return `/api/tournaments/${encodeURIComponent(tournament.seriesSlug)}/${encodeURIComponent(tournament.edition)}`;
 }
 
-export const tournaments = [{
+export type TournamentEntry = Readonly<{
+  id: string;
+  href: string;
+  name: string;
+  series: string;
+  seriesSlug: string;
+  edition: string;
+  date: string;
+  displayDate: string;
+  /** Finished: the page renders data/archive/<id>.json and nothing polls the live APIs. */
+  archived: boolean;
+  description: string;
+}>;
+
+export const tournaments: readonly TournamentEntry[] = [{
   id: HACHICATS_TOURNAMENT_ID,
   href: "/hachicats/20260927",
   name: "第一届八猫杯",
@@ -34,6 +48,6 @@ export const tournaments = [{
   edition: "20261227",
   date: "2026-12-27",
   displayDate: "2026 年 12 月 27 日",
-  archived: false,
-  description: "8 位选手的双败淘汰正赛：排位赛定序，经第一、第二阶段，最终在决赛阶段决出冠军。",
-}] as const;
+  archived: true,
+  description: "8 位选手的双败淘汰正赛：排位赛定序，历经三个阶段决出冠军。查看最终排名、完整对阵与比赛成绩。",
+}];

@@ -13,7 +13,7 @@ OurTaiko 社区的太鼓赛事网站：Next.js 16（App Router，webpack 构建�
 | `/` → `app/page.tsx` | 赛事目录，卡片来自 `lib/tournaments.ts` | 否（账号状态除外） |
 | `/hachicats/20260927` | 第一届八猫杯**已结束**，静态赛果存档，读 `data/archive/hachicats-20260927.json` | 否 |
 | `/hachicats/20260927/gallery`、`/gallery` | 赛事相册（维护手册第 15 节） | 否 |
-| `/centurylink/20261227` | 第二届世纪汇单店赛，实时双败赛事，有管理功能（第 14 节） | 是 |
+| `/centurylink/20261227` | 第二届世纪汇单店赛**已结束**，静态赛果存档，读 `data/archive/centurylink-20261227.json`（第 14 节） | 否 |
 | `/login`、`app/api/**` | SSO 登录与赛事接口；处理器在 `lib/tournament-api/` | 是 |
 | `lib/` | 规则、存储、鉴权等核心逻辑；`*.server.ts` 只能在服务端使用 | — |
 | `components/` | 页面组件；`components/ui/` 为 shadcn 风格基础组件（Radix） | — |
@@ -36,7 +36,7 @@ OurTaiko 社区的太鼓赛事网站：Next.js 16（App Router，webpack 构建�
 - 只用 **npm**（`package-lock.json`）。不要生成或提交 `pnpm-lock.yaml`、`pnpm-workspace.yaml`、`yarn.lock`。
 - `public/` 下的所有文件都会被网站公开下载。工作区里可能有用户放的私人资料（如报名表 `.xlsx`、方案 `.docx`），不要 `git add -A` / `git add .`，按路径逐个添加。
 - `DEMO_MODE=true` 不等于隔离：只要 `MONGODB_URI` 非空就会连 Atlas 正式库。
-- 八猫杯页面是存档，不要为它恢复轮询、管理 tab 或数据库读取。
+- 八猫杯和世纪汇页面都是存档，不要为它们恢复轮询、管理 tab 或数据库读取。
 - 新增或修改 `npm test` 中的测试时，把新测试文件加进 `package.json` 的 `test` 脚本。
 
 ## 必须保留的约定
