@@ -53,6 +53,7 @@ flowchart LR
 | `components/styles.ts` / `app/globals.css` | 共用 Tailwind 类组合；主题变量、`mobile:` / `phone:` 断点变体、动画与 `@layer base` 基础样式（见第 16 节） |
 | `data/archive/hachicats-20260927.json` | 八猫杯最终公开赛况与曲目（revision 168）；`scripts/archive-tournament.mjs` 生成，`tests/archive.test.mjs` 校验 |
 | `data/archive/centurylink-20261227.json` | 世纪汇最终公开赛况与曲目（revision 225）；生成与校验方式同上 |
+| `data/archive-corrections.json` | 赛后确认的曲目更正，存档脚本生成时应用（见第 14 节） |
 | `lib/tournament-api/organizers.ts` | 主办方昵称接口：已存档赛事返回静态昵称，进行中赛事经 SSO 查询 |
 | `app/login/page.tsx` / `components/login-page.tsx` | 独立登录页、账号状态、退出及本地演示入口 |
 | `components/player-manager.tsx` | 管理员编辑姓名 / rating、新增同组替补 |
@@ -505,7 +506,9 @@ Vercel 查询到当前 production 仍为 `b50e1fd`，本次未提交、推送或
 node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink 20261227
 ```
 
-需经代理访问外网的环境加 `NODE_USE_ENV_PROXY=1`。全部 38 个曲目条目赛前已由主办方公开，因此存档包含未实际演奏的决胜曲。Atlas 中的赛事、曲库、人员和备份未改动；后端接口及 `components/centurylink/` 管理组件保留但没有页面挂载，写接口对有权限的账号依然有效，此后的数据库改动不会反映到存档页面。如确需更正赛果，应重新运行存档脚本，不手改 JSON。
+需经代理访问外网的环境加 `NODE_USE_ENV_PROXY=1`。全部 38 个曲目条目赛前已由主办方公开，因此存档包含未实际演奏的决胜曲。Atlas 中的赛事、曲库、人员和备份未改动；后端接口及 `components/centurylink/` 管理组件保留但没有页面挂载，写接口对有权限的账号依然有效，此后的数据库改动不会反映到存档页面。不手改存档 JSON。
+
+**曲目更正：** 赛后确认的曲目录入错误登记在 `data/archive-corrections.json`（场次、原曲、实际曲目、说明），存档脚本生成时替换该场选曲与逐曲记录中的曲目，比分和胜负不变，并把更正写入存档的 `corrections` 字段；更正与公开数据对不上时拒绝生成。目前一项：G10 第 1 首由曲 15 更正为曲 18（现场实际演奏）。涵在 G7 已打过曲 18，按规则同一阶段不能重复，但存档以现场实际为准。数据库仍是原录入，未改动。比分或胜负有误时需先更正数据库再重新存档。
 
 以下除「验证」外描述比赛期间的实时系统，仅供复用时参考。
 

@@ -1,7 +1,8 @@
 // Freeze a finished tournament from its public API into a static archive.
 // Only public responses are read, so unpublished picks or private libraries cannot leak.
+// Song mix-ups confirmed after the event are listed in data/archive-corrections.json and replayed here.
 // Usage: node scripts/archive-tournament.mjs <origin> <series> <edition>
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const [origin, series, edition] = process.argv.slice(2);
 if (!origin || !series || !edition) throw new Error('Usage: node scripts/archive-tournament.mjs <origin> <series> <edition>');
@@ -20,6 +21,16 @@ const open = tournament.matches.filter(m => !m.published || !['complete', 'bye']
 if (open.length) throw new Error(`Tournament is not finished: ${open.map(m => m.id).join(', ')}`);
 
 const id = `${series}-${edition}`;
+const corrections = JSON.parse(readFileSync(new URL('../data/archive-corrections.json', import.meta.url), 'utf8'))[id] ?? [];
+for (const { matchId, from, to } of corrections) {
+  const match = tournament.matches.find(m => m.id === matchId);
+  const played = match?.scores.filter(s => s.songId === from) ?? [];
+  // Fail closed: a correction already made in the database must be removed from the list.
+  if (played.length !== 1 || !catalog[to] || match.scores.some(s => s.songId === to))
+    throw new Error(`Correction ${matchId} ${from} -> ${to} does not match the published result`);
+  played[0].songId = to;
+  match.picks = match.picks.map(side => side.map(song => song === from ? to : song));
+}
 const file = new URL(`../data/archive/${id}.json`, import.meta.url);
-writeFileSync(file, JSON.stringify({ id, archivedAt: new Date().toISOString(), source: base, organizerNames, tournament, catalog, pools }, null, 2) + '\n');
+writeFileSync(file, JSON.stringify({ id, archivedAt: new Date().toISOString(), source: base, organizerNames, ...(corrections.length && { corrections }), tournament, catalog, pools }, null, 2) + '\n');
 console.log(`Archived ${id} at revision ${tournament.revision}: ${tournament.matches.length} matches, ${Object.keys(catalog).length} songs.`);

@@ -37,6 +37,7 @@ const bundled = await build({
   bundle: true, platform: 'node', format: 'esm', write: false,
 });
 const cl = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].contents).toString('base64'));
+const corrections = JSON.parse(readFileSync('data/archive-corrections.json', 'utf8'));
 const clArchive = JSON.parse(readFileSync('data/archive/centurylink-20261227.json', 'utf8'));
 {
   const { tournament: event, catalog: songs, pools: stages } = clArchive;
@@ -65,6 +66,10 @@ const clArchive = JSON.parse(readFileSync('data/archive/centurylink-20261227.jso
   assert.deepEqual(Object.keys(songs).sort(), [...new Set(Object.values(cl.clPools).flat()), ...cl.clDesignatedKeys.map(cl.clSpecialId)].sort());
   assert.ok(Object.values(songs).every(song => song.title && song.stars));
   assert.deepEqual(clArchive.organizerNames, ['社畜']);
+  // Post-event song corrections are recorded with the snapshot and change nothing but the song.
+  assert.deepEqual(clArchive.corrections, corrections['centurylink-20261227']);
+  assert.deepEqual(match('G10').picks, [['cl-18'], ['cl-7']]);
+  assert.deepEqual(match('G10').scores[0], { songId: 'cl-18', a: 953000, b: 990810 });
 }
 for (const event of cl.tournaments.filter(event => event.archived)) {
   assert.equal(JSON.parse(readFileSync(`data/archive/${event.id}.json`, 'utf8')).id, event.id);
@@ -81,6 +86,7 @@ try {
   await mkdir(dir + '/scripts');
   await mkdir(dir + '/data/archive', { recursive: true });
   await copyFile('scripts/archive-tournament.mjs', dir + '/scripts/archive-tournament.mjs');
+  await copyFile('data/archive-corrections.json', dir + '/data/archive-corrections.json');
   process.argv = [process.execPath, dir + '/scripts/archive-tournament.mjs', 'https://archive.example', 'hachicats', '20260927'];
   let validNames = true;
   globalThis.fetch = async url => {
@@ -100,10 +106,35 @@ try {
   assert.deepEqual(generated.tournament, tournament);
   assert.deepEqual(generated.catalog, catalog);
   assert.deepEqual(generated.pools, pools);
+  assert.ok(!('corrections' in generated));
   validNames = false;
   await assert.rejects(import(script + '?invalid-nicknames'), /Organizer nicknames are unavailable/);
   assert.equal(await readFile(file, 'utf8'), contents, 'Failed nickname lookup must not overwrite the archive');
   console.log('PASS archive writer combines nicknames and unchanged results in one file; invalid nicknames preserve the existing archive.');
+
+  // Replaying corrections on the originally published songs must reproduce the committed archive.
+  const published = structuredClone(clArchive.tournament);
+  for (const { matchId, from, to } of clArchive.corrections) {
+    const m = published.matches.find(m => m.id === matchId);
+    m.scores.find(s => s.songId === to).songId = from;
+    m.picks = m.picks.map(side => side.map(id => id === to ? from : id));
+  }
+  let source = published;
+  globalThis.fetch = async url => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('/songs')) return Response.json({ catalog: clArchive.catalog, pools: clArchive.pools, stale: false, incomplete: false });
+    if (path.endsWith('/organizers')) return Response.json({ organizerNames: clArchive.organizerNames });
+    return Response.json({ tournament: source, demo: false });
+  };
+  process.argv = [process.execPath, dir + '/scripts/archive-tournament.mjs', 'https://archive.example', 'centurylink', '20261227'];
+  await import(script + '?corrections');
+  const corrected = await readFile(dir + '/data/archive/centurylink-20261227.json', 'utf8');
+  assert.deepEqual(JSON.parse(corrected).tournament, clArchive.tournament);
+  assert.deepEqual(JSON.parse(corrected).corrections, clArchive.corrections);
+  source = clArchive.tournament;
+  await assert.rejects(import(script + '?stale-correction'), /does not match the published result/);
+  assert.equal(await readFile(dir + '/data/archive/centurylink-20261227.json', 'utf8'), corrected);
+  console.log('PASS archive writer replays recorded song corrections and rejects ones that no longer apply.');
 } finally {
   globalThis.fetch = originalFetch;
   process.argv = originalArgv;

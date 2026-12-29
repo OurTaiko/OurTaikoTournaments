@@ -1,9 +1,17 @@
 {
   "id": "centurylink-20261227",
-  "archivedAt": "2026-12-29T18:56:09.979Z",
+  "archivedAt": "2026-12-29T19:10:49.503Z",
   "source": "https://tournaments.ourtaiko.org/api/tournaments/centurylink/20261227",
   "organizerNames": [
     "社畜"
+  ],
+  "corrections": [
+    {
+      "matchId": "G10",
+      "from": "cl-15",
+      "to": "cl-18",
+      "note": "现场实际演奏曲目与录入不符，赛后更正；比分不变。"
+    }
   ],
   "tournament": {
     "format": "centurylink",
@@ -480,7 +488,7 @@
         ],
         "picks": [
           [
-            "cl-15"
+            "cl-18"
           ],
           [
             "cl-7"
@@ -488,7 +496,7 @@
         ],
         "scores": [
           {
-            "songId": "cl-15",
+            "songId": "cl-18",
             "a": 953000,
             "b": 990810
           },
