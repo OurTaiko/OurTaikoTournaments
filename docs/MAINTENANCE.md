@@ -1,6 +1,6 @@
 # HachiCats 维护手册
 
-最后核对：2026-10-10。本文以同一提交中的代码为依据；线上环境变量、账号权限和赛事进度在实际维护时重新核对。文档不保存凭证、真实指定曲或当前比分。
+最后核对：2026-12-29。本文以同一提交中的代码为依据；线上环境变量、账号权限和赛事进度在实际维护时重新核对。文档不保存凭证、真实指定曲或当前比分。
 
 ## 1. 生产环境与已知边界
 
@@ -20,7 +20,7 @@ SSO 继续运行在原来的服务上。HachiCats 原有的 1Panel / Docker 服�
 
 **已上线：** 选曲和 Ban、生成比赛曲目、录分、总分判胜、自动晋级、A/B 台并行比赛、轮空、整届重置及重置前备份。16 进 8、8 进 4 中 rating 低于对手至少 0.50 的选手显示先攻标记。
 
-**已存档（本分支，尚未发布）：** 赛事于 2026-09-27 结束。`/hachicats/20260927` 改为静态页面，从 `data/archive/hachicats-20260927.json` 渲染最终赛果，不再轮询接口，也不再提供管理 tab。存档由 `node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org hachicats 20260927` 从公开接口生成，只含已公布数据；生成前脚本会校验全部场次已公布并结束。Atlas 中的赛事、曲库和备份保持不变，后端接口及管理组件暂时保留。
+**已存档（本分支，尚未发布）：** 赛事于 2026-09-27 结束。`/hachicats/20260927` 改为静态页面，从 `data/archive/hachicats-20260927.json` 渲染最终赛果，不再轮询接口，也不再提供管理 tab。存档由 `node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org hachicats 20260927` 从公开接口生成，只含已公布数据；生成前脚本会校验全部场次已公布并结束。Atlas 中的赛事、曲库和备份保持不变，后端接口及管理组件暂时保留。第二届世纪汇单店赛于 2026-12-27 结束后以同样方式存档，见第 14 节。
 
 **尚未实现：** 独立的赛前「公布决赛曲 / 季军曲」按钮、网页曲库编辑器、本站管理员编辑器（网站角色在 SSO 后台维护，赛事角色在 tournaments 元信息中维护）、备份恢复按钮、单场赛果撤销 / 改判、完整操作审计日志。讨论过这些功能不代表已经上线。
 
@@ -46,12 +46,14 @@ flowchart LR
 | 文件 | 职责 |
 | --- | --- |
 | `app/hachicats/20260927/page.tsx` | 静态赛果存档：赛事总结、赛事对阵、分组曲库（含已公布指定曲）、赛事指南四个 tab 及只读比赛详情；不请求赛况 / 曲库 / 主办方接口，主办方昵称来自静态文件 |
-| `app/centurylink/20261227/page.tsx` | 世纪汇实时赛事页面：赛程、排位、曲库、指南与管理；通过服务端接口读取赛况及权限 |
+| `app/centurylink/20261227/page.tsx` | 静态赛果存档：最终排名与赛程对阵、排位赛、比赛曲库、赛事指南四个 tab 及只读比赛详情；不请求任何赛事接口 |
 | `app/gallery/page.tsx` / `app/hachicats/20260927/gallery/page.tsx` | 赛事相册总览与八猫杯相册（静态页面），见第 15 节 |
 | `data/gallery/*.json` / `scripts/gallery-metadata.mjs` | 各赛事相册清单（照片、描述、章节）及尺寸 / 模糊占位生成脚本 |
 | `lib/gallery.ts` / `components/gallery/` | 读取并解析相册清单；灯箱与横向胶片条 |
 | `components/styles.ts` / `app/globals.css` | 共用 Tailwind 类组合；主题变量、`mobile:` / `phone:` 断点变体、动画与 `@layer base` 基础样式（见第 16 节） |
 | `data/archive/hachicats-20260927.json` | 八猫杯最终公开赛况与曲目（revision 168）；`scripts/archive-tournament.mjs` 生成，`tests/archive.test.mjs` 校验 |
+| `data/archive/centurylink-20261227.json` | 世纪汇最终公开赛况与曲目（revision 225）；生成与校验方式同上 |
+| `lib/tournament-api/organizers.ts` | 主办方昵称接口：已存档赛事返回静态昵称，进行中赛事经 SSO 查询 |
 | `app/login/page.tsx` / `components/login-page.tsx` | 独立登录页、账号状态、退出及本地演示入口 |
 | `components/player-manager.tsx` | 管理员编辑姓名 / rating、新增同组替补 |
 | `lib/player-management.ts` | 首轮互换、替补、锁定规则与选手输入校验 |
@@ -206,7 +208,7 @@ node --env-file=<private env> scripts/set-tournament-people.mjs centurylink-2026
 
 进行中赛事详情通过本赛事 `/organizers` 接口读取 organizer username 后向 SSO 查询昵称；仅昵称可缓存 60 秒，授权名单和 SSO 身份不缓存。缺少昵称、查询故障或未配置凭据时返回 503，页面显示重试，绝不显示 username。需要先部署 SSO 独立的 `/internal/v1/users/lookup-by-username` 接口并为本站 Application 开启 allow_profiles，现有凭据保持不变。人员名单不会进入公开赛况、HTML、props 或客户端依赖。
 
-已结束赛事在原 `data/archive/<赛事 ID>.json` 中用顶层 `organizerNames` 数组保存公开昵称（八猫杯为 `["涵涵","鵺"]`），与赛果共用一个存档文件，不保留 username / 管理员名单。八猫杯使用上述两个昵称，页面直接渲染静态文件，不请求人员接口、SSO 或数据库。后续存档工具先从公开 `/organizers` 获取全部昵称，将昵称与赛果写入同一个存档文件；不能在昵称查询失败时用 username 代替。存档脚本不删除数据库，移除正式赛事仍需单独维护流程。
+已结束赛事在原 `data/archive/<赛事 ID>.json` 中用顶层 `organizerNames` 数组保存公开昵称（八猫杯为 `["涵涵","鵺"]`，世纪汇为 `["社畜"]`），与赛果共用一个存档文件，不保留 username / 管理员名单。页面直接渲染静态文件，不请求人员接口、SSO 或数据库；`/organizers` 接口对已存档赛事也只返回静态昵称，新增存档时须在 `lib/tournament-api/organizers.ts` 登记。后续存档工具先从公开 `/organizers` 获取全部昵称，将昵称与赛果写入同一个存档文件；不能在昵称查询失败时用 username 代替。存档脚本不删除数据库，移除正式赛事仍需单独维护流程。
 
 验证：`tests/tournament-access.test.mjs` 使用临时 SQLite 验证数据库名单即时生效、三类权限并集、跨赛事隔离、SSO 故障拒绝与静态昵称零数据库 / SSO 查询；`tests/archive.test.mjs` 验证八猫杯昵称。`tests/mongodb.test.mjs` 仅在随机隔离库验证原生字段创建、私有字段过滤、CAS、事务备份 / 回滚，以及后续赛事写入保留名单。浏览器检查八猫杯桌面与手机静态名义。代码尚未部署。
 
@@ -495,7 +497,17 @@ node --env-file=.env.local scripts/migrate-tournament-schema.mjs --verify hachic
 
 Vercel 查询到当前 production 仍为 `b50e1fd`，本次未提交、推送或部署。网站仍需发布当前后端并设置 `MONGODB_DB=tournaments` 后使用新结构；发布前应再次确认旧库没有新增成绩。旧版本不支持新结构，不能仅更改线上数据库名。
 
-## 14. 第二届世纪汇单店赛（CenturyLink，已上线）
+## 14. 第二届世纪汇单店赛（CenturyLink，已结束）
+
+**已存档（2026-12-29，以对应 main 提交的部署为准）：** 赛事于 2026-12-27 结束，14 场全部确认。`/centurylink/20261227` 改为静态页面，从 `data/archive/centurylink-20261227.json`（revision 225）渲染，不再轮询接口，移除登录入口、管理 tab、「正在进行」区与 OBS 链接，最终排名移到对阵图上方。`lib/tournaments.ts` 标记 `archived: true`，目录显示「赛果存档」，OBS 控件显示赛事已结束，`set-tournament-people.mjs` 不再接受该赛事。存档由以下命令从公开接口生成：
+
+```sh
+node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink 20261227
+```
+
+需经代理访问外网的环境加 `NODE_USE_ENV_PROXY=1`。全部 38 个曲目条目赛前已由主办方公开，因此存档包含未实际演奏的决胜曲。Atlas 中的赛事、曲库、人员和备份未改动；后端接口及 `components/centurylink/` 管理组件保留但没有页面挂载，写接口对有权限的账号依然有效，此后的数据库改动不会反映到存档页面。如确需更正赛果，应重新运行存档脚本，不手改 JSON。
+
+以下除「验证」外描述比赛期间的实时系统，仅供复用时参考。
 
 2026-09-30 更新：0-1 组各 Ban 1 / 各选 1、决赛逐首抽选、全部曲目提前公开。实现及本地验收已完成，生产生效以对应 main 提交的 Vercel Ready 状态及正式域名验收为准；本次更新不迁移或重置正式赛事。
 
@@ -539,6 +551,8 @@ node --env-file=<私有环境文件> scripts/init-centurylink.mjs .data/centuryl
 
 ### 验证
 
+存档由 `node tests/archive.test.mjs` 校验：按排位分数和 `clBracket` 重放 14 场的参赛者、胜者与最终排名，核对曲目引用、主办方昵称，并确认存档页面不含轮询、SSO 或管理代码。
+
 `node tests/centurylink.test.mjs`（已加入 `npm test`）：排位 / 同分排序、三种比赛类型规则（G5/G6 Ban / 选曲同首轮）、逐首抽曲及 3:0 / 3:1 / 2:2、赛前连续逐首抽完、未录分时继续抽选、禁止批量抽取 / 替换 / 重排、旧四曲表兼容、阶段内不重复、加赛 / 决胜曲、晋级与最终排名、原生文档往返、公开过滤、API 权限与 revision、全部指定曲开赛前的匿名公开访问、重置后仍公开、重置备份。浏览器依赖测试覆盖新页面。原有 UI 验证包含排位录入与确认、G1 Ban / 选曲 / 录分。2026-09-30 在隔离 SQLite、本地生产构建中检查了 G5 Ban / 选曲 / 生成两曲 / 保存草稿、G12 逐首抽曲和比分自动保存、2:2 决胜曲 / 确认赛果 / 晋级、全部 6 首指定曲链接，以及 390px 手机布局（无横向溢出或浏览器错误）。npm test、typecheck、lint、npm run build 均通过。Atlas 集成测试（`tests/mongodb.test.mjs`）尚未针对 CenturyLink 格式运行。
 
 ## 15. 赛事相册（本地实现，尚未发布）
@@ -572,7 +586,7 @@ node --env-file=<私有环境文件> scripts/init-centurylink.mjs .data/centuryl
 
 ### OurTaiko 太鼓视觉（2026-10-10，本地实现，尚未发布）
 
-目录、登录、八猫杯存档、世纪汇实时赛事与管理、相册及 OBS 控件统一使用暖白纸面、深棕正文、红蓝强调和圆体。目录首屏使用柔化太鼓背景与两侧装饰贴纸，赛事卡片为桌面双列、手机单列；其他页面保持信息和操作优先。主操作按钮使用深红底、深棕描边和实体底影，辅助按钮采用浅黄 / 浅青；表单、比赛卡片与表格仅使用细分隔线。焦点轮廓为蓝色，按钮位移遵循减少动态效果偏好。
+目录、登录、八猫杯存档、世纪汇存档、相册及 OBS 控件统一使用暖白纸面、深棕正文、红蓝强调和圆体。目录首屏使用柔化太鼓背景与两侧装饰贴纸，赛事卡片为桌面双列、手机单列；其他页面保持信息和操作优先。主操作按钮使用深红底、深棕描边和实体底影，辅助按钮采用浅黄 / 浅青；表单、比赛卡片与表格仅使用细分隔线。焦点轮廓为蓝色，按钮位移遵循减少动态效果偏好。
 
 - `app/globals.css` 管理暖色主题及 `g-*` 相册色板，`components/styles.ts` 管理共用组件类组合。相册浏览页改为暖白背景，照片封面保留深色遮罩和白色说明，灯箱仍为独立深色背景。
 - `components/site-brand.tsx` / `site-footer.tsx` 复用 OurTaiko 原始品牌图标；八猫杯和世纪汇保留各自的页头身份。OBS 的透明页面背景、只读轮询、轮换和赛况数据逻辑不变，面板改为纸面风格。
@@ -588,7 +602,7 @@ node --env-file=<私有环境文件> scripts/init-centurylink.mjs .data/centuryl
 
 ## 17. OBS 对阵控件（本地实现，尚未发布）
 
-入口为 `/<系列>/<日期>/obs`，由 `app/[series]/[edition]/obs/page.tsx` 按赛事目录和服务端注册表校验；未知系列或届次返回 404。世纪汇赛事标题区提供「OBS 对阵控件」链接。页面无需登录，没有管理操作；不增加写入接口或修改赛事数据。
+入口为 `/<系列>/<日期>/obs`，由 `app/[series]/[edition]/obs/page.tsx` 按赛事目录和服务端注册表校验；未知系列或届次返回 404。目前两场赛事均已存档，页面不再提供控件链接。页面无需登录，没有管理操作；不增加写入接口或修改赛事数据。
 
 ### OBS 使用
 
@@ -602,7 +616,7 @@ node --env-file=<私有环境文件> scripts/init-centurylink.mjs .data/centuryl
 - 多场按机台、场次编号排序，每 **3 秒**切换一场，**500ms** 交叉淡入淡出；单场保持显示。轮换计时独立于比分同步，仅场次列表变化时重建，避免轮询不断将画面切回第一场。卡片高度取当前所有场次的最大高度，减少轮换跳动。
 - `components/obs/use-obs-feed.ts` 匿名请求既有公开赛况 API；一次同步完成后等待 3 秒再发起，避免请求重叠。公开曲库每 30 秒刷新，出现未知曲目引用时立即补取；每次请求 10 秒超时。曲库失败不丢弃已读取的赛况。
 - 赛况连接失败时保留上次画面并明确提示「同步中断 · 显示上次赛况」，自动重试；首次连接失败显示重连状态。无进行中对阵时显示等待下一场。
-- `lib/tournaments.ts` 的 `archived` 标记控制存档行为：八猫杯 `/hachicats/20260927/obs` 显示赛事已结束，不请求赛事 / 曲库接口，不恢复存档页轮询。根布局仍保留共享账号状态查询，控件不依赖其结果。
+- `lib/tournaments.ts` 的 `archived` 标记控制存档行为：八猫杯和世纪汇的 `/obs` 均显示赛事已结束，不请求赛事 / 曲库接口，不恢复存档页轮询。根布局仍保留共享账号状态查询，控件不依赖其结果。
 - `lib/obs-matches.ts` 仅转换公开赛况；客户端不导入数据库 / 私有曲库，也不调用管理比赛详情。新增赛事时须明确存档状态，并在 OBS 转换器中接入其赛制；仅加目录项不能启用后端。
 
 ### 验证
