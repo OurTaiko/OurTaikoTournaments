@@ -1,20 +1,65 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
-const dir = await mkdtemp(tmpdir() + '/hachicats-storage-');
+import { DatabaseSync } from 'node:sqlite';
+
+const dir = await mkdtemp(tmpdir() + '/tournament-storage-');
+const path = dir + '/nested/test.sqlite';
 try {
-  await build({ entryPoints: ['lib/runtime.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: dir + '/runtime.cjs' });
-  const env = { ...process.env, DATABASE_PATH: dir + '/test.sqlite', MONGODB_URI: '', VERCEL: '' };
-  const run = code => {
-    const p = spawnSync(process.execPath, ['--input-type=module', '-e', `import runtimeModule from '${dir}/runtime.cjs'; const db=runtimeModule.runtime.DB; ${code}`], { env, encoding: 'utf8' });
-    assert.equal(p.status, 0, p.stderr); return p.stdout.trim();
-  };
-  assert.equal(run(`await db.createTournament({id:'test',revision:0,body:'initial'}); await db.createTournament({id:'test',revision:0,body:'overwrite'}); console.log((await db.getTournament('test')).body)`), 'initial');
-  assert.equal(run(`const a=await db.updateTournament({id:'test',revision:1,body:'updated'},0); const b=await db.updateTournament({id:'test',revision:1,body:'stale'},0); console.log(a,b,(await db.getTournament('test')).body)`), 'true false updated');
-  assert.equal(run(`console.log((await db.getTournament('test')).body)`), 'updated');
-  assert.equal(run(`await db.saveSession({id:'s',body:'session',expires:100}); console.log(!!await db.getSession('s',99), await db.getSession('s',100),await db.deleteSession('s'),await db.deleteSession('s'))`), 'true null true false');
-  assert.equal(run(`await db.saveSession({id:'cas',body:'original',expires:Date.now()+60000}); const wins=await Promise.all(['one','two'].map(body=>db.updateSession('cas','original',body,Date.now()))); console.log(wins.filter(Boolean).length,await db.deleteSession('cas','original'),await db.updateSession('cas','one','late',Date.now()+120000),await db.deleteSession('cas'),await db.updateSession('cas','one','resurrect',Date.now()))`), '1 false false true false');
-  console.log('PASS SQLite restart persistence, non-overwriting initialization, revision CAS, expiry boundary and one-use session deletion.');
+  await build({ stdin: { contents: `
+    export * from './lib/runtime';
+    export * from './lib/sqlite';
+    export { tournamentState } from './lib/tournament';
+    export { makeTournament } from './lib/tournament-seed';
+  `, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'cjs', outfile: dir + '/runtime.cjs' });
+  // Every step runs in its own process: state must survive restarts and be shared between processes.
+  const run = (code, env = {}) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', `import api from '${dir}/runtime.cjs';
+      const db = api.runtime.DB;
+      const row = (revision, updatedAt) => ({ id: 'test', revision, body: JSON.stringify({ ...api.tournamentState(api.makeTournament()), revision, updatedAt }) });
+      const at = async () => JSON.parse((await db.getTournament('test')).body).updatedAt;
+      ${code}`], { env: { ...process.env, DATABASE_PATH: path, ...env } });
+    let out = '', err = '';
+    child.stdout.on('data', data => out += data); child.stderr.on('data', data => err += data);
+    child.on('close', status => status === 0 ? resolve(out.trim()) : reject(new Error(err)));
+  });
+  assert.equal(await run(`await db.createTournament(row(0,'first')); await db.createTournament(row(0,'overwrite')); console.log(await at())`), 'first');
+  assert.equal(await run(`console.log(await db.updateTournament(row(1,'updated'),0), await db.updateTournament(row(1,'stale'),0), await at())`), 'true false updated');
+  assert.equal(await run(`console.log(await at())`), 'updated');
+  // Two servers (e.g. overlapping containers) race on one revision: exactly one commit wins.
+  const race = await Promise.all(['a', 'b', 'c'].map(name => run(`console.log(await db.updateTournament(row(2,'${name}'),1))`)));
+  assert.deepEqual(race.sort(), ['false', 'false', 'true']);
+  await assert.rejects(run(`await db.updateTournament(row(9,'skip'),2)`), /increase by one/);
+  await assert.rejects(run(`await db.updateTournament({id:'test',revision:3,body:'{}'},2)`), /Invalid tournament storage structure/);
+
+  assert.equal(await run(`const input={organizers:['host'],admins:['helper']};
+    console.log(await db.updateTournamentPeople('test',input,1), await db.updateTournamentPeople('test',input,2), await db.updateTournamentPeople('test',input,3),
+      (await db.getTournament('test')).revision, JSON.parse((await db.getTournament('test')).body).revision, JSON.stringify(await db.getTournamentPeople('test')))`),
+    'false true true 3 3 {"organizers":["host"],"admins":["helper"]}', 'Stale revision rejected, changed list bumps the revision once, identical list is a no-op');
+  assert.equal(await run(`console.log(await db.updateTournamentWithBackup(row(4,'reset'),3,{id:'b',createdAt:'now',actor:'tester'}), await at())`), 'true reset');
+
+  assert.equal(await run(`const t=Date.now(); await db.saveSession({id:'s',body:'session',expires:t+60000});
+    console.log(!!await db.getSession('s',t+59999), await db.getSession('s',t+60000), await db.deleteSession('s'), await db.deleteSession('s'))`), 'true null true false');
+  await run(`await db.saveSession({id:'expired',body:'x',expires:1}); await db.saveSession({id:'live',body:'x',expires:Date.now()+60000})`);
+
+  const sql = new DatabaseSync(path);
+  assert.deepEqual(sql.prepare('SELECT id FROM sessions').all().map(r => r.id), ['live'], 'New logins purge expired sessions');
+  assert.equal(sql.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM tournament_people_backups').get().n, 1);
+  const backup = sql.prepare('SELECT * FROM tournament_backups').get();
+  assert.equal(backup.revision, 3); assert.equal(JSON.parse(backup.body).revision, 3);
+  assert.deepEqual(JSON.parse(backup.people), { organizers: ['host'], admins: ['helper'] });
+  sql.exec('PRAGMA user_version = 999'); sql.close();
+  await assert.rejects(run(`await db.ping()`), /newer than this build/, 'An older image must not write to a newer database');
+  await assert.rejects(run(`await db.ping()`, { NODE_ENV: 'production', DATABASE_PATH: 'relative.sqlite' }), /absolute path/);
+
+  // A database created before schema versioning is adopted without losing rows.
+  const old = new DatabaseSync(dir + '/old.sqlite');
+  old.exec(`CREATE TABLE tournaments (id TEXT PRIMARY KEY NOT NULL, revision INTEGER NOT NULL, body TEXT NOT NULL); INSERT INTO tournaments VALUES ('demo', 5, '{}');`);
+  old.close();
+  assert.equal(await run(`console.log((await db.getTournament('demo')).revision, JSON.stringify(await db.getTournamentPeople('demo')))`, { DATABASE_PATH: dir + '/old.sqlite' }),
+    '5 {"organizers":[],"admins":[]}');
+  console.log('PASS SQLite restart persistence, schema versioning, cross-process revision CAS, validation, atomic backups, people updates and session expiry.');
 } finally { await rm(dir, { recursive: true, force: true }); }

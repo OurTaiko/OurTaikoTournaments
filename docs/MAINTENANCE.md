@@ -1,45 +1,47 @@
-# HachiCats 维护手册
+# OurTaiko Tournaments 维护手册
 
-最后核对：2026-12-29。本文以同一提交中的代码为依据；线上环境变量、账号权限和赛事进度在实际维护时重新核对。文档不保存凭证、真实指定曲或当前比分。
+最后核对：2026-12-30。本文以同一提交中的代码为依据；线上环境变量、账号权限和赛事进度在实际维护时重新核对。文档不保存凭证、真实指定曲或当前比分。
 
 ## 1. 生产环境与已知边界
 
+> **切换状态：** 仓库已改为 Docker 单容器 + SQLite，但**尚未部署到服务器**。在按第 12 节完成切换之前，线上站点仍是此前部署在 Vercel、读取 Atlas 的旧版本。`vercel.json` 关闭了 Git 自动部署，合并本版本不会替换线上站点。
+
 | 项目 | 当前约定 |
 | --- | --- |
-| 赛事 | 第一届八猫杯；暹罗、狸花、布偶三组，各 16 人、16 场（含季军赛） |
-| 网站 | `https://hachicats.ourtaiko.org` |
-| 仓库 / 发布分支 | `KirisameVanilla/HachiCats` / `main` |
-| 托管 | Vercel 项目 `vanillaaaa/hachicats`，Node.js 24，函数区域 `hnd1` |
-| 生产构建 | `vercel.json` → `npm run build` → `next build --webpack`，产物 `.next` |
-| 数据库 | MongoDB Atlas `OurTaiko` 集群，数据库 `tournaments`，东京区域 |
+| 网站 | `https://tournaments.ourtaiko.org` |
+| 仓库 / 主分支 | `OurTaiko/OurTaikoTournaments` / `main` |
+| 运行方式 | 一个 Docker 容器（`compose.yaml` 的 `app` 服务），Node.js 24，同一进程提供页面、静态资源、图片优化和 API |
+| 构建 | `Dockerfile` → `npm run build` → `next build --webpack`（standalone 输出）+ `scripts/assemble-standalone.mjs` |
+| 数据库 | SQLite 单文件 `/data/tournaments.sqlite`，位于 Docker 命名卷 `ourtaiko-tournaments_data` |
+| 对外访问 | 容器只监听宿主机 `127.0.0.1:${HOST_PORT}`，TLS 与域名由宿主机反向代理负责 |
 | SSO | `https://sso.ourtaiko.org`，Application 名称 `HachiCats` |
-| 正式回调 | `https://hachicats.ourtaiko.org/api/auth/callback` |
-| 管理员权限来源 | SSO HachiCats Client role，或数据库赛事文档中的主办方 / 管理员 username |
+| 正式回调 | `<APP_ORIGIN>/api/auth/callback`，须已在 SSO 登记 |
+| 管理员权限来源 | SSO HachiCats Client role，或数据库赛事记录中的主办方 / 管理员 username |
 
-SSO 继续运行在原来的服务上。HachiCats 原有的 1Panel / Docker 服务已经退役，仓库已移除 Docker 构建、Compose 和忽略配置，以及专用于容器部署的 Next.js standalone 输出与启动命令。现行发布入口是 Vercel 的 `npm run build`；SQLite 适配器仅用于本地演示与测试。Vinext / Cloudflare / D1 路线及其脚本、Drizzle 配置已移除。
+SSO 继续运行在原来的服务上，不属于本仓库。Vercel、MongoDB Atlas 和 Vinext / Cloudflare / D1 路线均已移除，不要恢复。
 
 **已上线：** 选曲和 Ban、生成比赛曲目、录分、总分判胜、自动晋级、A/B 台并行比赛、轮空、整届重置及重置前备份。16 进 8、8 进 4 中 rating 低于对手至少 0.50 的选手显示先攻标记。
 
-**已存档（本分支，尚未发布）：** 赛事于 2026-09-27 结束。`/hachicats/20260927` 改为静态页面，从 `data/archive/hachicats-20260927.json` 渲染最终赛果，不再轮询接口，也不再提供管理 tab。存档由 `node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org hachicats 20260927` 从公开接口生成，只含已公布数据；生成前脚本会校验全部场次已公布并结束。Atlas 中的赛事、曲库和备份保持不变，后端接口及管理组件暂时保留。第二届世纪汇单店赛于 2026-12-27 结束后以同样方式存档，见第 14 节。
+**已存档：** 第一届八猫杯于 2026-09-27 结束。`/hachicats/20260927` 改为静态页面，从 `data/archive/hachicats-20260927.json` 渲染最终赛果，不再轮询接口，也不再提供管理 tab。存档由 `node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org hachicats 20260927` 从公开接口生成，只含已公布数据；生成前脚本会校验全部场次已公布并结束。数据库中的赛事、曲库和备份保持不变，后端接口及管理组件暂时保留。第二届世纪汇单店赛于 2026-12-27 结束后以同样方式存档，见第 14 节。
 
 **尚未实现：** 独立的赛前「公布决赛曲 / 季军曲」按钮、网页曲库编辑器、本站管理员编辑器（网站角色在 SSO 后台维护，赛事角色在 tournaments 元信息中维护）、备份恢复按钮、单场赛果撤销 / 改判、完整操作审计日志。讨论过这些功能不代表已经上线。
 
-## 2. 前后端如何部署
+## 2. 前后端如何运行
 
-Next.js 按路由和模块依赖生成构建结果，Vercel 按其框架集成部署。`app/api` 中的动态 `route.ts` 接口运行在 Vercel Functions；客户端组件及依赖生成浏览器 JavaScript，静态资源通过 CDN 提供。页面也可能包含构建时生成的 HTML，不能简单认为所有页面文件都只在浏览器执行。
+一个 Next.js standalone 服务处理所有请求：静态页面和资源从镜像内读取，`app/api` 的动态 `route.ts` 在同一进程执行，并直接读写 SQLite。没有 CDN、独立后端或数据库服务。
 
 `lib` 本身不代表后端。模块是否进入浏览器取决于导入关系。私有曲库读取模块包含 `import 'server-only'`，避免误入客户端；`tests/song-boundaries.test.mjs` 检查前端依赖图。
 
 ```mermaid
 flowchart LR
-  Browser[观众或管理员浏览器] --> CDN[Vercel 页面与静态资源]
-  Browser --> API[Vercel 后端接口]
-  API --> DB[Atlas：赛事、曲库、会话、备份]
-  API --> SSO[OurTaiko SSO：验证登录身份及应用角色]
-  API --> Catalog[OurTaiko 曲目 API：曲名和星级]
+  Browser[观众或管理员浏览器] --> Proxy[宿主机反向代理：TLS]
+  Proxy --> App[Docker 容器：Next.js 页面与接口]
+  App --> DB[(SQLite：赛事、曲库、会话、备份)]
+  App --> SSO[OurTaiko SSO：验证登录身份及应用角色]
+  App --> Catalog[OurTaiko 曲目 API：曲名和星级]
 ```
 
-浏览器通过同一域名请求 `/api/...`，不直接连接 MongoDB。管理员角色在服务端实时查询，数据库 / SSO 密钥仅在服务端读取，不能改成 `NEXT_PUBLIC_*` 或放进客户端 props / JSON 响应。
+管理员角色在服务端实时查询，SSO 密钥仅在服务端读取，不能改成 `NEXT_PUBLIC_*` 或放进客户端 props / JSON 响应。镜像内不含任何凭证或环境配置，同一镜像可用于任意环境。
 
 ### 代码入口
 
@@ -64,10 +66,11 @@ flowchart LR
 | `lib/tournament.ts` | 比赛结构、初始化、晋级、公开赛况过滤 |
 | `lib/rules.ts` | 服务端动作校验、总分判定、不可重选曲目与机台约束 |
 | `lib/store.ts` | 赛事读写、Origin 校验、错误响应与数据库入口 |
-| `lib/database.ts` | 存储适配器接口 |
-| `lib/runtime.ts` | Next.js 运行环境：Atlas 或本地 SQLite |
-| `lib/sql-database.ts` | SQLite 适配 |
-| `lib/mongodb.ts` | Atlas 连接池与集合读写 |
+| `lib/database.ts` | 存储接口定义 |
+| `lib/runtime.ts` | 环境变量与进程内共享的数据库连接 |
+| `lib/sqlite.ts` | SQLite 存储：表结构版本、CAS、事务备份（第 13 节） |
+| `lib/tournament-schema.ts` | 写入前的整届赛事结构校验 |
+| `scripts/manage.ts` | 数据库维护命令，镜像内为 `manage.mjs`（第 13 节） |
 | `lib/auth.ts` / `lib/sso-session.ts` | OIDC、会话、本应用 token 验证与实时 ClientRole |
 | `lib/song-library.ts` | 曲库结构校验 |
 | `lib/song-library.server.ts` | 按正式 / 演示赛事读取数据库曲库 |
@@ -85,7 +88,7 @@ flowchart LR
 | `GET /api/tournaments/hachicats/20260927/access` | 当前账号对本赛事的 `canManage`，未登录为 false；SSO 故障返回 503 |
 | `GET /api/tournaments/[series]/[edition]/organizers` | 公开主办方昵称，获取失败返回 503，不返回 username 或管理员名单；进行中赛事读取元信息，已结束赛事读取静态昵称 |
 | `GET /api/session` | 当前用户及管理员状态；不返回 token |
-| `GET /api/health` | 数据库 ping；200 不代表 SSO、曲库文档或上游曲名接口一定正常 |
+| `GET /api/health` | 打开并读取数据库，供容器健康检查使用；200 不代表 SSO、曲库记录或上游曲名接口一定正常 |
 | `GET /api/tournaments/hachicats/20260927/matches/[id]` | 仅管理员；该场私有草稿、本组曲库、该场指定曲和赛事 revision |
 | `POST /api/tournaments/hachicats/20260927/matches/[id]` | 仅管理员；`draft/start/save/finish/bye`，校验 Origin 和单场 matchRevision；整届 revision 保留 CAS 与旧客户端兼容 |
 | `POST /api/tournaments/hachicats/20260927/players` | 仅管理员；编辑资料 / 新增替补 / 首轮换人，校验 Origin 和赛事 revision |
@@ -100,38 +103,25 @@ flowchart LR
 
 ## 3. 数据归属与稳定编号
 
-### Atlas 集合
+### 数据表
 
-| 集合 | 关键字段 / 行为 |
+| 表 | 关键字段 / 行为 |
 | --- | --- |
-| `tournaments` | schemaVersion 3 元信息：`_id`、`revision`、`updatedAt`、groups 和记录计数；organizers / admins 保存 SSO username；没有 body |
-| `tournament_participants` | 原生选手字段；`tournamentId + playerId` 唯一，rosterOrder 保留名册顺序 |
-| `matches` | 原生比赛及 scores / picks / bans；`tournamentId + matchId` 唯一，matchOrder 保留数组顺序 |
-| `song_libraries` | `_id` 同上；`version: 1`；原生对象 `pools`、`designated` |
-| `admins` | 历史身份绑定，仅留存回退，不再读取或写入，不授予权限 |
-| `sessions` | `_id` 为随机会话 ID；`body` 含会话数据；`expires` 为毫秒时间戳，`expiresAt` 为 MongoDB Date |
-| `tournament_backups` | `_id` 为随机备份 ID；`tournamentId`、原 `revision/body`、`createdAt`、`actor` |
+| `tournaments` | `id`、`revision`、`body`（整届状态 JSON：名册、全部比赛、比分、选曲与 Ban）；`people` 单独保存 organizers / admins 的 SSO username |
+| `song_libraries` | `id` 与赛事相同；`body` 为私有曲库 JSON |
+| `sessions` | 随机会话 ID、会话数据、`expires` 毫秒时间戳 |
+| `tournament_backups` | 重置前的完整 `revision/body/people`，以及 `createdAt`、`actor` |
+| `tournament_people_backups` | 修改人员名单前的旧名单 |
 
-`admins` 不参与当前认证，`sessions` 也不是所有 SSO 用户的注册表。会话读取始终校验过期时间；`sessions_expiry` TTL 索引按 `expiresAt` 清理，不能只依赖异步 TTL 删除来判断登录有效。
+`sessions` 不是所有 SSO 用户的注册表。会话读取始终校验过期时间；过期记录在有新登录时清理。
 
-比赛写入使用 `_id + previous revision` 条件更新，单次 CAS 只有一位并发写入者成功。新客户端同时发送打开详情时的 `matchRevision`（`match.revision ?? 0`）：本场未变化时，其他场次更新不再要求重开详情；后端读取最新赛况、重新校验机台 / 选曲 / 晋级规则再保存，写入竞态最多尝试四次。同场变更仍返回 409，不覆盖其他人的成绩。旧客户端未发送 `matchRevision` 时继续按整届 revision 检查，需要刷新网页一次才能使用新逻辑。schemaVersion 3 仅在赛事元信息中持久化全局 revision，repository 重组 API 状态时带回该版本；旧 body 格式仍要求内外版本一致。单场 `match.revision` 在本场保存、参赛选手资料 / 位置变更以及晋级带来选手变化时，更新为此次整届 revision；未变的比赛保持原值，旧文档缺省为 0，无需迁移。重置会把全部场次版本设为新整届 revision，即使空白场次也会让旧编辑窗口失效。不要把 `song_libraries.version` 当比赛版本号：它目前是固定的数据结构版本。
+比赛写入使用 `id + previous revision` 条件更新，单次 CAS 只有一位并发写入者成功。新客户端同时发送打开详情时的 `matchRevision`（`match.revision ?? 0`）：本场未变化时，其他场次更新不再要求重开详情；后端读取最新赛况、重新校验机台 / 选曲 / 晋级规则再保存，写入竞态最多尝试四次。同场变更仍返回 409，不覆盖其他人的成绩。旧客户端未发送 `matchRevision` 时继续按整届 revision 检查。行内 `revision` 与 `body` 内的 revision 必须一致。单场 `match.revision` 在本场保存、参赛选手资料 / 位置变更以及晋级带来选手变化时，更新为此次整届 revision；未变的比赛保持原值，缺省为 0。重置会把全部场次版本设为新整届 revision，即使空白场次也会让旧编辑窗口失效。不要把 `song_libraries.version` 当比赛版本号：它目前是固定的数据结构版本。
 
 ### 选手
 
-姓名、初始 seed、rating 在 MongoDB `tournament_participants` 中，以 tournamentId 关联赛事。每场比赛的 a/b 只保存选手 ID 和位置 seed，读取时关联数据库当前资料。`data/players.json` 仅为一次性迁移 / 本地初始化资料，不再作为正式读取来源，也不进入浏览器依赖图。修改资料立即生效，无需部署。
+姓名、初始 seed、rating 保存在赛事记录 `body` 的名册中。每场比赛的 a/b 只保存选手 ID 和位置 seed，读取时关联数据库当前资料。`data/players.json` 仅为 `manage init` 与本地演示的初始化资料，不再作为正式读取来源，也不进入浏览器依赖图。修改资料立即生效，无需部署。
 
-选手资料、首轮位置和比赛进度共用赛事 revision；Atlas 通过整届 CAS 和跨集合事务保证换人、替补、资料和录分不会被并发旧请求覆盖。替补由「本组名册中未占首轮位置的选手」计算，已淘汰选手仍占原首轮位置，不会误入替补区。新增选手分配稳定 UUID，固定组别，先进入替补。已有选手只能编辑姓名与 rating，不能更改 ID / 组别 / 初始 seed。
-
-2026-09-24 已将 48 位资料迁入现有 Atlas，并在 `tournament_backups` 留存完整迁移前文档（actor: `migration:database-players`）；当时 revision 从 11 增至 12，所有比赛内容不变。本版本提供管理前端与 API；功能通过 Git → Vercel 随代码发布，数据库迁移本身不部署代码。
-
-迁移工具仅处理 `tournaments/hachicats-20260927`，不覆盖已迁入的名册。正式库缺少 rosters 时新版本拒绝服务，避免静默回退旧资料：
-
-```sh
-node --env-file=.data/migration/atlas.env scripts/migrate-players.mjs --apply
-node --env-file=.data/migration/atlas.env scripts/migrate-players.mjs --verify
-```
-
-上述私有环境文件只存在于当前维护机，其他机器需通过平台 Secret 配置对应凭证。
+选手资料、首轮位置和比赛进度共用赛事 revision；整届 CAS 保证换人、替补、资料和录分不会被并发旧请求覆盖。替补由「本组名册中未占首轮位置的选手」计算，已淘汰选手仍占原首轮位置，不会误入替补区。新增选手分配稳定 UUID，固定组别，先进入替补。已有选手只能编辑姓名与 rating，不能更改 ID / 组别 / 初始 seed。
 
 报名资料中“社畜”已按主办方确认统一为“社畜桑”。数字昵称仍用字符串；rating 用数字，显示两位小数。
 
@@ -153,28 +143,28 @@ node --env-file=.data/migration/atlas.env scripts/migrate-players.mjs --verify
 
 ## 4. 配置与管理员维护
 
-### Production 环境变量
+### 服务器环境变量
+
+服务器上把 `.env.docker.example` 复制为 `.env`（权限 600，已被 Git 忽略），由 `compose.yaml` 读取。缺少必填项时 Compose 会拒绝启动并指出变量名。
 
 | 变量 | 用途 / 约定 |
 | --- | --- |
-| `APP_ORIGIN` | `https://hachicats.ourtaiko.org`；影响写入来源检查和回调 |
-| `DEMO_MODE` | `false` |
-| `MONGODB_URI` | Secret；专用应用账号连接串，不能放进文档或日志 |
-| `MONGODB_DB` | `tournaments` |
+| `APP_ORIGIN` | 浏览器访问的完整来源，如 `https://tournaments.ourtaiko.org`，结尾不带 `/`；影响写入来源检查、Cookie 的 Secure 属性和回调地址 |
 | `SSO_ISSUER` | `https://sso.ourtaiko.org` |
-| `SSO_CLIENT_ID` / `SSO_CLIENT_SECRET` | 已登记的 HachiCats 客户端；密钥保存为 Secret |
+| `SSO_CLIENT_ID` / `SSO_CLIENT_SECRET` | 已登记的 HachiCats 客户端；更换密钥后已有登录需要重新登录 |
+| `HOST_PORT` | 宿主机回环端口，默认 3000 |
+| `DEMO_MODE` | `compose.yaml` 固定为 `false` |
+| `DATABASE_PATH` | 镜像内固定为 `/data/tournaments.sqlite`；`NODE_ENV=production` 时必须是绝对路径 |
 | SSO 后台的接口权限 | 鉴权开启“允许网站令牌查询和撤销”；主办方昵称还需开启资料查询（allow_profiles），游戏接口不需要开启 |
 
-本地 `DATABASE_PATH` 用于 SQLite。`ADMIN_USERNAMES` / `ADMIN_USERNAME` 已不再读取，也没有默认管理员。内部请求复用现有 `SSO_CLIENT_ID` / `SSO_CLIENT_SECRET`，不新增服务凭据。
+内部请求复用现有 `SSO_CLIENT_ID` / `SSO_CLIENT_SECRET`，不新增服务凭据。修改 `.env` 后运行 `docker compose up -d` 生效。
 
-Production 凭证不复制到 Preview。Vercel 缺少 MongoDB 配置时拒绝运行数据库操作，不回退到临时 SQLite；正式 Atlas 缺少赛事或曲库文档时需要明确初始化 / 导入，不能自动生成演示数据。
-
-Atlas 原专用应用账号为 `hachicats_app`；切换数据库名后，应确认所用账号具有 `tournaments` 库读写权限（本次代码修改未更改 Atlas 授权）。本次迁移已采用经授权的 `0.0.0.0/0` 网络规则适配 Vercel Hobby 动态出口，连接仍需 TLS 与数据库凭证。排障时先核对现有规则和目标集群，不要误删其他应用的网络配置或临时扩大账号权限。
+正式赛事记录或曲库缺失时，相关接口返回 503，不会自动创建；须用 `manage init` / `manage library` 明确初始化。
 
 ### 添加或移除管理员
 
 1. 在 OurTaiko SSO 后台进入 **Client roles**，选择用户及 **HachiCats** Application。
-2. 勾选 **Is admin** 并保存即获得所有已登记赛事的管理权限；取消勾选或删除只移除网站角色，若仍在某赛事主办方 / 管理员名单内则保留该赛事权限。不需要修改 Vercel 配置或重新部署。
+2. 勾选 **Is admin** 并保存即获得所有已登记赛事的管理权限；取消勾选或删除只移除网站角色，若仍在某赛事主办方 / 管理员名单内则保留该赛事权限。不需要修改配置或重新部署。
 3. 后端每次管理请求用当前 access token 调用 `/internal/v1/web/introspect`，核对返回 ID 与本站 session 的 sub 一致，并严格读取布尔值 isAdmin。
 4. 已打开页面可刷新以更新按钮显示；服务端角色变化在下一次请求生效，已发出的请求不追溯取消。
 
@@ -184,58 +174,38 @@ SSO 超时、配置错误、格式异常或身份不符均返回 503 并拒绝�
 
 ### 进行中赛事人员与静态存档
 
-进行中赛事的人员数据直接存放于 `tournaments` 文档，两个字段都是 username 数组，例如世纪汇：
+进行中赛事的人员数据存放于 `tournaments.people`，内容是两个 username 数组，例如 `{"organizers":["fei"],"admins":[]}`。
 
-```json
-{
-  "_id": "centurylink-20261227",
-  "organizers": ["fei"],
-  "admins": []
-}
-```
-
-`lib/tournament-people.ts` 校验列表，`getTournamentPeople` 仅供服务端读取该场元信息，不加载比赛 / 曲库。旧记录未配置字段时视为空名单；无记录不会被请求自动创建。SQLite 本地适配在 tournaments 增加 people JSON 列，和比赛 body 分开存放。录分、选手编辑和重置不会覆盖人员字段；Atlas 重置备份同时保存人员列表。
+`lib/tournament-people.ts` 校验列表，`getTournamentPeople` 仅供服务端读取，不加载比赛 / 曲库。未配置时视为空名单；无记录不会被请求自动创建。人员与比赛 `body` 分开存放，录分、选手编辑和重置不会覆盖人员字段，也不会通过公开赛况泄露；重置备份同时保存人员列表。
 
 每次管理请求先通过 SSO 验证本应用 token、账号状态和稳定 sub，再按 `isAdmin || organizers.includes(username) || admins.includes(username)` 判断。username 精确区分大小写，不按昵称或旧 session 名称匹配。演示身份仅能管理演示作用域。名单变化在下一次请求生效，无需部署；单独移除一种授权不影响另外两种授权。
 
-新建世纪汇时 `init-centurylink.mjs` 仅在创建新文档时初始化主办方 fei；重复执行不能覆盖既有人员。不要为了设置人员重跑初始化。修改已有赛事时，先准备忽略目录下的私有 JSON（`{"organizers":["fei"],"admins":[]}`），使用：
+修改已登记且未存档赛事的人员名单（先预检，再带预检显示的 revision 写入）：
 
 ```sh
-node --env-file=<private env> scripts/set-tournament-people.mjs centurylink-20261227 <private people.json>
-node --env-file=<private env> scripts/set-tournament-people.mjs centurylink-20261227 <private people.json> --apply --revision <预检版本>
+echo '{"organizers":["<username>"],"admins":[]}' | docker compose exec -T app node manage.mjs people <赛事 ID> -
+echo '{"organizers":["<username>"],"admins":[]}' | docker compose exec -T app node manage.mjs people <赛事 ID> - --apply --revision <预检版本>
 ```
 
-工具只接受已登记且未存档赛事；默认只读。写入在 snapshot 事务内将原赛事元信息备份到私有 `tournament_people_backups`，通过原 revision CAS 更新 organizers / admins，revision 增加 1；相同配置不写入。比赛、选手、曲库集合不修改；版本冲突或备份失败时全部回滚。该备份仅用于人员元信息恢复，不是整届赛果备份；恢复应以新 revision 再次更新，不能覆盖整个旧文档或倒退版本。
+写入在一个事务内备份旧名单、更新名单并将赛事 revision 加 1；内容相同则不写入，版本冲突时不改动任何数据。恢复旧名单应以新 revision 再次写入，不能倒退版本。
 
 进行中赛事详情通过本赛事 `/organizers` 接口读取 organizer username 后向 SSO 查询昵称；仅昵称可缓存 60 秒，授权名单和 SSO 身份不缓存。缺少昵称、查询故障或未配置凭据时返回 503，页面显示重试，绝不显示 username。需要先部署 SSO 独立的 `/internal/v1/users/lookup-by-username` 接口并为本站 Application 开启 allow_profiles，现有凭据保持不变。人员名单不会进入公开赛况、HTML、props 或客户端依赖。
 
 已结束赛事在原 `data/archive/<赛事 ID>.json` 中用顶层 `organizerNames` 数组保存公开昵称（八猫杯为 `["涵涵","鵺"]`，世纪汇为 `["社畜"]`），与赛果共用一个存档文件，不保留 username / 管理员名单。页面直接渲染静态文件，不请求人员接口、SSO 或数据库；`/organizers` 接口对已存档赛事也只返回静态昵称，新增存档时须在 `lib/tournament-api/organizers.ts` 登记。后续存档工具先从公开 `/organizers` 获取全部昵称，将昵称与赛果写入同一个存档文件；不能在昵称查询失败时用 username 代替。存档脚本不删除数据库，移除正式赛事仍需单独维护流程。
 
-验证：`tests/tournament-access.test.mjs` 使用临时 SQLite 验证数据库名单即时生效、三类权限并集、跨赛事隔离、SSO 故障拒绝与静态昵称零数据库 / SSO 查询；`tests/archive.test.mjs` 验证八猫杯昵称。`tests/mongodb.test.mjs` 仅在随机隔离库验证原生字段创建、私有字段过滤、CAS、事务备份 / 回滚，以及后续赛事写入保留名单。浏览器检查八猫杯桌面与手机静态名义。代码尚未部署。
-
-2026-10-10 已为正式 `centurylink-20261227` 写入 organizers=[fei]、admins=[]，元信息 revision 从 64 增至 65；原元信息已事务备份至 `tournament_people_backups`。更新前后 14 场比赛、8 位选手及 1 份曲库的完整文档摘要一致。名单写入不等于后端已发布，新权限规则仍需部署本次代码。`npm test`、storage / admins 测试、隔离 Atlas 事务测试、typecheck、lint、生产构建均通过；八猫杯 390px 与桌面已验证「涵涵、鵺」。
+验证：`tests/tournament-access.test.mjs` 使用临时 SQLite 验证数据库名单即时生效、三类权限并集、跨赛事隔离、SSO 故障拒绝与静态昵称零数据库 / SSO 查询；`tests/archive.test.mjs` 验证八猫杯昵称。`tests/storage.test.mjs` 验证名单更新的 CAS 与备份。
 
 ### 七天登录与自动续期
 
 新登录的 Cookie 与数据库会话均在登录后 7 天到期，续期不延长这个绝对期限。旧的一小时会话继续使用到原到期时间，重新登录后获得七天会话。服务端保存访问令牌、其到期时间和 AES-256-GCM 加密的刷新令牌；加密密钥由现有 SSO_CLIENT_SECRET 派生并绑定用户 ID，凭据不返回浏览器。更换此密钥后，已有续期凭据无法解密，需要重新登录。
 
-每次读取身份时，访问令牌不足一分钟有效期便自动续期；即使网站闲置超过一小时，也可在七天内恢复。MongoDB / SQLite 通过会话 body 的条件更新领取 60 秒续期租约，跨实例和多标签页只允许一个续期请求。等待者最多等待 10 秒，其后返回可重试的 503；进程中断后租约可超时恢复。更新只改 body，不改 expires 或 MongoDB expiresAt。退出时删除会话并撤销刷新、访问令牌；在途续期不能重新创建已删除的会话。
+每次读取身份时，访问令牌不足一分钟有效期便自动续期；即使网站闲置超过一小时，也可在七天内恢复。通过会话 body 的条件更新领取 60 秒续期租约，多标签页只允许一个续期请求。等待者最多等待 10 秒，其后返回可重试的 503；进程中断后租约可超时恢复。更新只改 body，不改 expires。退出时删除会话并撤销刷新、访问令牌；在途续期不能重新创建已删除的会话。
 
 续期后仍实时向 SSO 验证身份和角色。改密、撤销应用授权、禁用账号导致的无效 token / invalid_grant 会清理会话；临时网络错误、SSO 503 或配置错误保留会话并返回 503，不放行管理操作。网络超时无法保证上游没有完成令牌轮换；若之后 SSO 明确拒绝旧刷新令牌，仍须重新登录。
 
 前端在页面打开、窗口聚焦、网络恢复及可见页面每分钟重新验证。验证失败保留最近的账号显示并提示重试，管理权限仍暂时关闭；只有成功确认 user=null 或主动退出才清空身份。首次加载离线时不会从本地缓存假定用户已登录。
 
-验证：`npm run test:sessions`、`npm run test:admins`、`npm run test:storage`、隔离 Atlas 测试、`npm run typecheck`、`npm run build`。浏览器需检查离线/503恢复、明确撤权后的退出及 390px 登录页。正式赛事只读核对，不录分或重置。
-
-### 从旧名单切换
-
-先备份当前 Atlas 赛事、曲库及旧绑定，按生效部署的允许名单和 `(issuer, subject)` 绑定核对 SSO 用户，
-仅将对应用户添加到 HachiCats Client roles，并开启该 Application 的网站令牌接口权限。
-先配置 SSO，再通过 main → Vercel 发布本版本；确认 Ready 后验证真实 OIDC 登录、普通用户拒绝和角色即时撤销。
-测试仅读取管理详情，不重置、录分或修改正式赛事；前后比对赛事、曲库及 revision。
-旧 `admins` 文档保持原样作为回退记录，运行时代码已删除其读写方法。旧 ADMIN_USERNAMES 变量可以删除。
-若需回退应用版本，应同时恢复旧环境名单；不要回滚或覆盖赛事库。后续管理员变化以 SSO 为准，旧名单不再自动同步。
-私有备份和验证结果位于执行机器忽略目录 `.data/sso-migration/`，不随 Git 分发。
+验证：`npm run test:sessions`、`npm run test:admins`、`npm run test:storage`、`npm run typecheck`、`npm run build`。浏览器需检查离线/503恢复、明确撤权后的退出及 390px 登录页。正式赛事只读核对，不录分或重置。
 
 ## 5. 日常操作
 
@@ -274,20 +244,17 @@ Ban 只移除对方所选的一首，不全局删除另一方保留的同名曲�
 
 ### 更新曲库
 
-网页目前没有编辑入口。正式配置在 Atlas `tournaments.song_libraries` 的 `hachicats-20260927` 文档中维护。修改前备份完整原文档到私有目录，确认目标组别、用途、`songID` 和 `difficultyIndex`，用 `parseSongLibrary` 校验完整候选配置。
-
-保存配置后，下一次后端读取即可生效；观众通常随 30 秒刷新更新，管理员重新打开比赛以读取新曲库。无需重新部署。不能在已录分后随意改变稳定 ID 对应的曲目，否则已有成绩会被解释成另一首歌。
-
-指定曲仍应只保存到数据库。真实配置不能进入 README、测试快照、种子脚本、错误信息或提交说明。旧 Git 历史 / 历史部署中可能已有过去配置；迁移不消除既有泄露。如需防范已看过旧源码的人，由主办方更换未提交过的新指定曲。
-
-`import-song-library.mjs` 是一次性创建 / 核对工具，不是更新工具：仅允许 `hachicats-20260927`，已有内容不同时会拒绝覆盖。以下路径是占位路径，执行前替换为私有文件：
+网页目前没有编辑入口。首次导入用维护命令，从标准输入读取私有 JSON（结构见 `lib/song-library.ts` / `lib/centurylink-song-library.ts`，`id` 为赛事 ID），文件不必进入镜像或数据卷：
 
 ```sh
-node --env-file=.data/private-atlas.env scripts/import-song-library.mjs .data/private-song-library.json --apply
-node --env-file=.data/private-atlas.env scripts/import-song-library.mjs .data/private-song-library.json --verify
+docker compose exec -T app node manage.mjs library <赛事 ID> - < <私有曲库.json>
 ```
 
-输入文件使用 `id` 字段，工具转换为 MongoDB `_id`；只含结构约定中的字段。实际内容不得作为文档示例。导入操作不修改赛事状态。
+命令校验结构后写入；已有内容相同时只核对，不同时拒绝覆盖，且不会打印曲目内容。它不修改赛事状态。
+
+**目前没有更新已有曲库的命令。** 确需更改时先执行 `manage.mjs backup`，确认目标组别、用途、`songID` 和 `difficultyIndex`，再用脚本在事务中更新 `song_libraries.body`，更新后以 `library` 命令加同一份 JSON 核对。下一次后端读取即可生效，观众通常随 30 秒刷新更新，管理员重新打开比赛以读取新曲库。不能在已录分后随意改变稳定 ID 对应的曲目，否则已有成绩会被解释成另一首歌。
+
+指定曲只保存到数据库。真实配置不能进入 README、测试快照、种子脚本、错误信息或提交说明。旧 Git 历史 / 历史部署中可能已有过去配置；当前移除不消除既有泄露。如需防范已看过旧源码的人，由主办方更换未提交过的新指定曲。
 
 ### 重置第一届赛事
 
@@ -295,28 +262,50 @@ node --env-file=.data/private-atlas.env scripts/import-song-library.mjs .data/pr
 
 重置三个组全部 48 场的选曲、Ban、成绩、轮空、胜者和晋级状态，恢复数据库名册前 16 位对应的初始对阵；新增选手仍为替补。保留选手资料、曲库、管理员绑定及会话。演示模式确认文字为 `重置演示赛事`，只操作 `demo`。
 
-Atlas 后端在同一事务中保存完整赛事 snapshot，再以原 revision 条件更新为当前 revision + 1，并提交全部场次。备份失败就不重置；事务冲突不会覆盖其他人刚录入的成绩。本地 SQLite 仍可能留下一条未用于重置的备份。旧录分窗口提交会返回 409。网络中断时先重新读取赛况，不要假定失败而连续提交。
+备份与重置在同一事务中完成：保存完整赛事记录，再以原 revision 条件更新为当前 revision + 1。任一步失败都不留下备份或改动，版本冲突不会覆盖其他人刚录入的成绩。旧录分窗口提交会返回 409。网络中断时先重新读取赛况，不要假定失败而连续提交。
 
 ### 备份与恢复
 
-重置快照不自动过期，但也不是定时备份或全库备份：迁移后它包含赛事进度及选手名册，不包含曲库、账号绑定及会话。恢复迁移前旧快照时必须合入当前 rosters，不能让旧快照删除现有选手资料。不要假定 Atlas 套餐已经提供自动备份。修改曲库、迁移或维护重要数据前，分别保存所需文档；文件放在被忽略的私有目录，权限设为 600，日志仅记录计数 / 哈希 / 版本。
+**整库备份：** `manage.mjs backup` 在服务运行时生成一致的单文件副本，写入数据卷的 `/data/backups/`，权限 600，并做完整性检查。副本不含登录会话，恢复后用户重新登录即可。`--keep N` 只保留最近 N 份。
 
-**当前没有恢复脚本或恢复 API。** 下列是维护流程，不是已经实现的命令：
+```sh
+docker compose exec -T app node manage.mjs backup --keep 14
+```
 
-1. 确认用户要恢复的赛事和具体备份 ID，协调暂停录分；当前没有自动维护模式开关。
-2. 读取目标备份，核对 `tournamentId`、结构、48 场比赛、稳定选手 / 曲目引用。
-3. 读取并另行备份现在的完整赛事文档，保留回到恢复前状态的依据。
-4. 用备份的比赛内容构建候选状态，通过当前 `hydrateTournament` / `tournamentState` 规范化；版本设为**当前 revision + 1**，所有场次的 `match.revision` 同样设为该新版本，更新时间设为恢复时间，不沿用备份旧版本。
-5. 以 `_id + 当前 revision` 条件更新，并同时写入外层 revision 与 `body` 内 revision。发生冲突就停止，重新评估当前数据，不做无条件覆盖。
-6. 读取数据库、公开接口和管理页面核对内容，再恢复录分。不要修改曲库、绑定或会话来“配合”恢复。
+镜像**没有内置定时备份**。在服务器 crontab 中每天执行上面的命令（先 `cd` 到仓库目录），并把备份复制到另一台机器；与数据库同盘的副本不能防止磁盘损坏或误删数据卷：
 
-重新部署、重启函数或回滚代码都不会自动回滚 MongoDB。禁止通过删除 `tournaments/hachicats-20260927` 来重置 / 恢复。
+```sh
+docker compose cp app:/data/backups/<备份文件名> <安全目录>/
+```
+
+备份含私有曲库，不能提交、公开或放进 `public/`。
+
+**整库恢复**（磁盘损坏、误操作等情况；会丢失备份之后的全部改动）：停止服务，把当前文件移到 `replaced-<时间>/` 保留，放入备份，再启动并核对。必须连同 `-wal`、`-shm` 一起移走，不能只替换主文件。
+
+```sh
+docker compose stop
+docker compose run --rm -T -e BACKUP=<备份文件名> app sh -ec 'cd /data; test -f "backups/$BACKUP"; old="replaced-$(date +%Y%m%d%H%M%S)"; mkdir "$old"; mv tournaments.sqlite* "$old"/; cp "backups/$BACKUP" tournaments.sqlite'
+docker compose up -d --wait
+docker compose exec -T app node manage.mjs status
+```
+
+**恢复单场赛事的重置快照：** 重置快照在 `tournament_backups`，不自动过期，也不包含曲库和会话。当前没有恢复脚本或 API，流程为：
+
+1. 确认用户要恢复的赛事和具体备份 ID，协调暂停录分；先执行整库备份。
+2. 读取目标备份，核对 `tournamentId`、结构、比赛数量、稳定选手 / 曲目引用。迁移前的旧快照可能没有名册，须合入当前名册。
+3. 用备份的比赛内容构建候选状态；版本设为**当前 revision + 1**，所有场次的 `match.revision` 同样设为该新版本，更新时间设为恢复时间，不沿用备份旧版本。
+4. 通过 `updateTournament` 以当前 revision 条件更新（它会校验结构）。发生冲突就停止，重新评估当前数据，不做无条件覆盖。
+5. 读取数据库、公开接口和管理页面核对内容，再恢复录分。不要修改曲库、人员或会话来“配合”恢复。
+
+重新部署、重启容器或回滚镜像都不会回滚数据库。`docker compose down -v` 会**永久删除数据卷**，不要在服务器上使用。禁止通过删除赛事记录来重置 / 恢复。
 
 ## 6. 开发、验证与部署
 
 ### 本地隔离
 
-[README](../README.md) 提供 Node / SQLite 的独立演示命令。必须同时清空 `MONGODB_URI`，因为它优先于 SQLite，`DEMO_MODE=true` 只改变文档键及演示行为。不要在挂着生产 MongoDB 的环境执行录分或重置测试。
+[README](../README.md) 提供本地演示命令。数据库只由 `DATABASE_PATH` 决定，本地开发天然与服务器隔离；不要把服务器数据库文件复制到本地用于录分或重置测试。
+
+`DEMO_MODE=true` 使用独立的演示记录（`demo` / `demo-centurylink`），首次访问自动创建；`false` 时读取正式赛事记录，缺失则返回 503。演示登录只在请求地址和 `APP_ORIGIN` 都是回环地址时可用，因此通过端口映射访问的容器不能使用演示登录；需要在容器中验证管理流程时，用 `--network host` 并设置 `HOSTNAME=127.0.0.1`（见 `.github/workflows/ci.yml`）。
 
 本地 SSO 可使用相邻 OurTaikoSSO 项目的开发服务，既有配置是 `http://127.0.0.1:8090`；演示管理不依赖它，正式账号不保证存在于本地 SSO。
 
@@ -324,36 +313,60 @@ Atlas 后端在同一事务中保存完整赛事 snapshot，再以原 revision �
 
 | 改动范围 | 相关验证 |
 | --- | --- |
-| 比赛规则 / 选手 / 曲库 / 公开数据 | `npm test`：含规则、选手、换人 / 替补 / 权限 / 并发 / 迁移、曲库、浏览器依赖边界与独立 SQLite 单场并发 API 测试（强制 CAS 碰撞、同场冲突、机台占用、重置 / 换人 / 晋级失效） |
+| 任何代码 | `npm test`：除需要运行中服务的 `test:api` 外的全部测试，均使用临时 SQLite |
 | SSO 应用角色与实时撤权 | `npm run test:admins`；需要时用测试身份走完整 SSO 流程 |
-| SQLite / 存储适配 | `npm run test:storage` |
-| 重置与备份 | `npm run test:reset`，使用临时 SQLite |
+| 存储 / 表结构 | `npm run test:storage`（重启持久化、跨进程 CAS、结构版本、校验、会话清理） |
+| 重置与备份 | `npm run test:reset`；维护命令与整库备份为 `node tests/manage.test.mjs` |
 | 接口整体流程 | 本地 demo 启动后，`TEST_ORIGIN=http://127.0.0.1:5192 npm run test:api` |
-| TypeScript / 生产产物 | `npm run typecheck`、`npm run build` |
+| TypeScript / 生产产物 | `npm run typecheck`、`npm run build`、`docker build .` |
 | 赛果存档 | `node tests/archive.test.mjs`（已含于 `npm test`）；确认存档页面在构建输出中为静态（○） |
 | UI | 手机 390px 视口、五个 tab、独立 `/login`、登录错误 / 退出、比赛详情换人及草稿清空；管理员 / 观众已结束比赛的逐曲记录运行 `node tests/match-summary.test.mjs`；检查控制台，不以构建通过代替浏览器检查 |
 | 纯文档 | 核对代码事实、文件链接、命令脚本和差异；不启动服务或操作生产库 |
 
-Atlas 适配器变更可运行下面的集成测试。优先使用隔离测试库；必须事先明确目标库。该脚本自动创建 `ott_test_` 加随机 ID 的隔离库，忽略环境中配置的生产库名，结束后只删除该测试库，不是纯只读检查：
+GitHub Actions（`.github/workflows/ci.yml`）在 PR 和 `main` 上执行 lint、typecheck、`npm test`，并构建镜像、启动演示容器运行 `test:api`。CI 不发布镜像，也不部署。
 
-```sh
-node --env-file=.data/private-test-atlas.env tests/mongodb.test.mjs
+### 首次部署
+
+服务器需要 Docker Engine、Compose v2 和反向代理。在服务器上克隆仓库，然后：
+
+1. `cp .env.docker.example .env && chmod 600 .env`，填写 SSO 客户端 ID 与密钥。
+2. **先放入数据库，再首次启动。** 从 Atlas 切换见第 12 节。如果先启动了服务，会生成空数据库，此后导入会被拒绝。
+3. `docker compose up -d --build --wait`，等待健康检查通过。
+4. 配置反向代理（以 Nginx / OpenResty 为例），证书按服务器现有方式管理：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name tournaments.ourtaiko.org;
+    # ssl_certificate / ssl_certificate_key ...
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
 ```
 
-不要让任何通用清理脚本删除不属于本次测试的文档或集合。
+反向代理若自身也运行在容器中，`127.0.0.1` 指向代理容器而不是宿主机，需要使用宿主机网络或让两者加入同一 Docker 网络。容器须能访问 `https://sso.ourtaiko.org` 和 `https://cdn.ourtaiko.org`。
 
-### 发布流程
+### 更新与回滚
 
-1. 检查工作区和差异，保留用户改动；确认没有凭证、真实指定曲或私有备份被加入 Git。
-2. 按改动范围验证；存储 / 权限变更保留私有的发布前状态快照，正常验收不修改正式比赛。
-3. 提交并推送 `main`，使用现有 GitHub → Vercel 自动部署；不要随后再重复运行 `vercel --prod`。纯文档不额外发起手动部署；Git 集成仍可能自动构建，不要假定提交信息能跳过它。
-4. 在 Vercel 核对对应 commit 的部署为 Ready，且正式域名已指向该版本。代码推送成功不等于上线成功。
-5. 检查 `/api/health`、公开赛况、公开曲库、匿名管理拒绝、需要时的正常管理员页面；确认现有比赛与预期一致。指定曲相关改动还要检查公开 HTML / JavaScript / JSON 是否泄露。
-6. 记录实际 commit、部署状态及验证结果。本地详细报告可放 `outputs/`，但它被忽略，不是持久项目知识的唯一存放处。
+1. 检查差异，确认没有凭证、真实指定曲或私有备份进入 Git；CI 通过后合并 `main`。合并**不会**自动部署。
+2. 在服务器仓库目录执行：
 
-已登录官方 CLI 且项目已关联时，可用 `vercel ls hachicats --scope vanillaaaa` 和 `vercel inspect <实际部署URL> --scope vanillaaaa` 检查；新机器先核对连接的是哪个账号 / 项目，不复制其他机器的凭证。环境变量更改需要新部署才生效。
+```sh
+docker compose exec -T app node manage.mjs backup --keep 14
+docker tag ourtaiko-tournaments:local ourtaiko-tournaments:previous
+git pull --ff-only
+docker compose up -d --build --wait
+```
 
-代码回滚只适用于仍与当前数据库兼容的版本。曲库迁移前的老代码可能继续读旧 JSON，不能把它当作数据库恢复方法。
+3. 核对 `/api/health`、公开赛况、公开曲库、匿名管理拒绝；需要时检查管理员页面。指定曲相关改动还要检查公开 HTML / JavaScript / JSON 是否泄露。
+4. 记录实际 commit 及验证结果。
+
+更新时容器会短暂重启。需要回滚时执行 `docker tag ourtaiko-tournaments:previous ourtaiko-tournaments:local && docker compose up -d --no-build --wait`。若新版本升级过表结构（`user_version` 变大），旧镜像会拒绝打开数据库，此时须同时恢复更新前的备份。
 
 ## 7. 故障定位
 
@@ -361,39 +374,37 @@ node --env-file=.data/private-test-atlas.env tests/mongodb.test.mjs
 | --- | --- |
 | SSO 中设置角色但没权限 | 检查用户稳定 ID、HachiCats Application、Is admin，以及该应用网站令牌权限；不能选择 Fanmade 的角色 |
 | 401 | 会话不存在、过期或 SSO token 无效；重新登录，检查 Cookie 与实际域名 |
-| 403「请求来源不匹配」 | Origin 与 `APP_ORIGIN` 是否完全一致；是否混用 localhost / 127.0.0.1 / Vercel 预览域名 |
+| 403「请求来源不匹配」 | Origin 与 `APP_ORIGIN` 是否完全一致；是否混用 localhost / 127.0.0.1，是否多写了结尾的 `/` |
 | 403「没有管理权限」 | SSO 返回本应用 isAdmin=false 且 username 不在本赛事 organizers / admins；前端按钮状态不作为权限依据 |
 | 503「无法验证登录权限」 | 检查 SSO 可用性、现有应用凭据及网站令牌接口权限；不得回退旧管理员名单 |
 | 409 | 新录分窗口：同场 / 参赛选手改变需重开本场；若提示「其他比赛正在更新」，保留输入并稍后重试。旧页面仍按整届版本检查，刷新网页升级；不能强制覆盖 |
-| 503 / 数据库连接失败 | MongoDB Secret、数据库名、账号权限、Atlas 网络规则、服务端日志；不要输出连接串 |
-| 健康检查正常但曲库 503 | `song_libraries/hachicats-20260927` 是否存在且满足 schema；health 只做 ping |
+| 健康检查失败 / 数据库 503 | `docker compose logs app` 中的 `Database unavailable`：数据卷权限（应属 uid 1000）、磁盘空间、数据库版本是否比镜像新 |
+| 登录回到站点后报错 | SSO 是否登记了 `<APP_ORIGIN>/api/auth/callback`；容器能否访问 SSO 域名 |
+| 赛事接口 503、健康检查正常 | `manage.mjs status` 是否显示 `NOT PROVISIONED` 或 `library MISSING` |
 | 曲目显示编号或星级未知 | 上游曲目接口、songID、对应 level 字段与 30 秒缓存；不要编造难度 |
-| 已部署但仍是旧内容 | 对应 commit 是否 Ready、生产域名 alias、浏览器是否刷新；数据库配置修改与代码部署分开检查 |
+| 已合并但仍是旧内容 | 合并不会自动部署；服务器是否已 `git pull` 并重新 `up -d --build` |
 | 重置请求断线 | 先读当前 revision 和赛况，再查备份；存在备份不一定代表重置成功 |
 | 指定曲未出现在观众页面 | 该场是否真正开始 / 公布且成绩含指定曲；当前没有独立提前公布按钮 |
 
 错误响应只应给出适合用户查看的信息。服务端不要直接打印私有文档、完整 SSO 异常载荷或 token。
 
-## 8. 历史迁移与资料保存
+## 8. 历史资料
 
-`export-sqlite.mjs` 与 `import-mongodb.mjs` 保留用于旧库迁移。它们只覆盖 `tournaments/admins/sessions`，不包含后来增加的 `song_libraries` 和 `tournament_backups`，所以不能当作当前完整备份方案。导入会检查冲突并拒绝覆盖，不是通用恢复工具。
+早期迁移（选手入库、`edition-1` 改名、Atlas 分集合结构）的脚本和执行记录已移除，可在 Git 历史中查看。维护机忽略目录 `.data/migration/`、`.data/centurylink/` 和 `outputs/` 可能仍有当时的私有快照，不随 Git 分发；查不到时先寻找已有私有备份，不能从 demo 推断正式数据。
 
-本次维护机的历史快照位于 `.data/migration/`，曲库迁移快照位于 `.data/migration/song-library/`，验收记录位于 `outputs/`。这些目录不随 Git 或 Vercel 分发；其他机器可能不存在。查不到时先寻找已有私有备份，不能从 demo 推断正式数据。
-
-旧服务器上的本站容器、镜像、项目目录已清理，保留过退役归档；不要清理或改动 SSO、PostgreSQL、OpenResty 等其他服务。新的日常维护不需要 SSH 到旧服务器部署 HachiCats。
+服务器上还运行 SSO、PostgreSQL、OpenResty 等其他服务，不要清理或改动它们。
 
 ## 9. 文档更新约定与参考
 
 改动数据结构、部署入口、环境变量、权限、公布条件、重置或恢复行为时，同步更新本文和相关测试。`README` 保留快速入口，`AGENTS.md` 保留维护约定，具体流程以本文为主，避免重复产生冲突版本。
 
 - [Next.js Route Handlers](https://nextjs.org/docs/app/getting-started/route-handlers)
-- [Next.js on Vercel](https://vercel.com/docs/frameworks/full-stack/nextjs)
-- [Vercel 环境变量](https://vercel.com/docs/environment-variables)
-- [Vercel Git 集成](https://vercel.com/docs/git)
+- [Next.js 自托管](https://nextjs.org/docs/app/guides/self-hosting)
+- [SQLite WAL](https://www.sqlite.org/wal.html)
 
-## 10. 赛事平台与共享登录（本地实现，尚未发布）
+## 10. 赛事平台与共享登录
 
-`/` 是 OurTaiko 赛事目录，条目定义于 `lib/tournaments.ts`。八猫杯页面位于 `/hachicats/20260927`，现为四个页签的静态赛果存档，包含只读比赛详情和总结。页面迁移本身不修改数据库；赛事键变更见下方迁移流程，不改变现有 API 的八猫杯归属。新增赛事必须提供独立的数据读取与服务端权限检查；目录条目本身不会创建赛事或授权。
+`/` 是 OurTaiko 赛事目录，条目定义于 `lib/tournaments.ts`。八猫杯页面位于 `/hachicats/20260927`，现为四个页签的静态赛果存档，包含只读比赛详情和总结。页面迁移本身不修改数据库；不改变现有 API 的八猫杯归属。新增赛事必须提供独立的数据读取与服务端权限检查；目录条目本身不会创建赛事或授权。
 
 根布局 `app/layout.tsx` 挂载 `components/auth/sso-context.tsx` 的 `SsoProvider`。所有赛事客户端可调用 `useSSO()` 共享身份、加载 / 错误状态、刷新、SSO 跳转、本地演示登录及退出；页面不再各自查询 session。窗口获得焦点、网络恢复及可见页面每分钟重新验证身份；验证失败保留最近的账号显示并提示重试，管理操作暂停，明确确认会话失效时才清除身份。服务端仍逐请求向 SSO 验证权限。`user.admin` 仍为现有 HachiCats Application 的网站角色，覆盖已登记赛事；赛事专属权限通过 `/access` 计算。
 
@@ -401,11 +412,11 @@ node --env-file=.data/private-test-atlas.env tests/mongodb.test.mjs
 
 验证：`npm test`（含迁移后页面依赖图）、`npm run test:admins`（含返回路径及失败回调）、`npm run typecheck`、`npm run lint`、`npm run build`。本地浏览器检查目录 → 八猫杯 → 登录 → 演示登录返回管理页 → 目录共享账号 → 退出，以及手机布局。真实 SSO 成功回调需要配置现有服务后验证；本地演示不替代生产 SSO 验收。
 
-## 11. 八猫杯后端作用域迁移（本地实现，尚未发布）
+## 11. 赛事作用域
 
-正式赛事 ID 由路径的系列和届次以 `-` 连接。旧 `edition-1` 数据必须先按下方流程迁移，不能重新初始化。
+正式赛事 ID 由路径的系列和届次以 `-` 连接（`tournamentId(seriesSlug, edition)`），例如 `/hachicats/20260927` → `hachicats-20260927`。
 
-- `lib/tournaments.ts` 是公开目录；`lib/tournament-scope.ts` 是服务端允许列表，明确绑定 `hachicats-20260927` → 正式 `hachicats-20260927` / 演示 `demo`。赛事、曲库与重置备份的 `tournamentId` 统一使用该正式 ID；旧键通过事务脚本迁移。
+- `lib/tournaments.ts` 是公开目录；`lib/tournament-scope.ts` 是服务端允许列表，明确绑定 `hachicats-20260927` → 正式 `hachicats-20260927` / 演示 `demo`。赛事、曲库与重置备份的 `tournamentId` 统一使用该正式 ID。
 - `lib/tournament-api/` 保存共用处理器。新动态路由先解析已注册赛事，再将同一 scope 传入赛况读写、曲库读取、权限和重置。未知 ID 返回 404，发生在身份验证、数据库读取及初始化之前。旧 API 固定解析为八猫杯，复用这些处理器，因此旧页面仍可工作且与新页面共用 CAS。
 - 正式数据、名册 ID、比赛 ID、曲目内部 ID、songID / difficultyIndex、revision 和比赛进度均不因部署而改变。原有 hydration / legacy special 引用展示兼容保持不变；读取不写回数据库。
 - 每次管理请求仍实时调用原 SSO introspect；`requireTournamentAdmin` 对已登记赛事采用 SSO isAdmin 与本赛事 organizers / admins 的并集。应用显示名可更改，客户端 ID、Secret、回调和 Cookie 保持兼容。`Viewer.id` 为稳定 SSO 用户 ID；浏览器使用 `/access` 的 `canManage`，同时纳入全局 `user.admin` 和数据库赛事名单授权。同一账号重新验证权限不会卸载编辑器；失效身份或权限错误会停止显示管理 UI。
@@ -413,106 +424,81 @@ node --env-file=.data/private-test-atlas.env tests/mongodb.test.mjs
 
 验证覆盖：`tests/tournament-scope.test.mjs` 使用临时 SQLite 和伪 SSO / 曲名服务，检查新旧接口响应一致、读前读后赛事和曲库原始字节一致、未知 ID 不发生 I/O、匿名 / 普通用户 / 实时撤权 / SSO 故障 / Origin 拒绝、旧新客户端相互版本冲突，以及相同 match ID 的其他记录不受影响。`tests/songs.test.mjs` 的全部 64 种指定曲公布组合、并发录分、选手管理和重置测试已改为经过实际 scoped route，浏览器依赖测试排除 scope / access / 存储与私有曲库模块。
 
-发布时使用既有 Git → Vercel 流程。发布前保存私有只读快照，发布后比对新旧公开 API 并核对数据库 revision / 原始记录；验收不向正式比赛录分或重置。赛事路由迁移本身无需变更 Atlas 数据库名、SSO Client ID 或部署项目；后续按用户要求将目标数据库名改为 `tournaments`，须同步 `MONGODB_DB`。尚未发布时，本地测试不代表生产已完成切换。
-
 ### 分层 API 地址
 
 标准前缀为 `/api/tournaments/[series]/[edition]`，八猫杯为 `/api/tournaments/hachicats/20260927`，与页面路径保持一致。服务端按目录中的 `seriesSlug` 和 `edition` 精确匹配，解析到内部 ID `hachicats-20260927`，再读取原 `hachicats-20260927` / `demo` 数据；不拼接 URL 参数生成数据库键。未知系列或届次均返回 404。此前未发布的扁平 `/api/tournaments/hachicats-20260927` 路由已移除，最早的单赛事兼容 API 保持原样。
 
-### 数据库名更新为 tournaments
+## 12. 从 Vercel + Atlas 切换到服务器
 
-运行时仍要求显式提供 `MONGODB_DB`，不回退到旧库。本次配置值为 `tournaments`；生产需在 Vercel 设置 `MONGODB_DB=tournaments` 并重新部署，本地 `.env.local` 不会自动更新线上环境。`scripts/migrate-players.mjs` 的目标库校验也改为 `tournaments`，赛事键现为 `hachicats-20260927`。不要为了改名重新执行初始化 / 选手迁移；此改动没有复制、删除或重置数据库记录。确认已有数据位于目标库后再切换运行环境。
+**状态：工具已完成并用隔离的 MongoDB 容器与合成数据验证；正式数据尚未迁移。** 迁移对 Atlas 只读，随时可以放弃并继续使用旧站点。
 
-### 正式赛事 ID 迁移：edition-1 → hachicats-20260927
+前提：Atlas 中两届赛事均为 schemaVersion 3。准备一个包含 `MONGODB_URI`、`MONGODB_DB=tournaments` 的私有环境文件，在能连接 Atlas 且已 `npm ci` 的维护机上执行；这两个变量不需要出现在服务器上。
 
-后续赛事统一使用 `tournamentId(seriesSlug, edition)` 生成 ID，规则为 `系列-YYYYMMDD`，例如页面 `/hachicats/20260927` 对应 `hachicats-20260927`。服务端仍只接受已注册赛事；不允许任意 URL 直接访问数据库。当前八猫杯本地演示键仍为 `demo`。
+1. **导出。** 停止录分等写入后，在快照事务中读取除 `sessions` 外的全部集合，写成权限 600 的 EJSON。该文件也是 Atlas 的完整归档（除会话），须妥善保存。
 
-本次代码需要一次真实数据迁移，不能只部署代码。先暂停旧版本的赛事写入并保存完整私有备份，在 `tournaments` 库运行下面命令，再发布使用新键的代码。旧版服务在迁移后无法读取旧键，应在维护窗口内切换。
+   ```sh
+   mkdir -p .data
+   node --env-file=<私有环境文件> scripts/atlas/export.mjs .data/atlas-dump.ejson
+   ```
 
-```sh
-node --env-file=<私有环境文件> scripts/migrate-tournament-id.mjs --apply
-node --env-file=<私有环境文件> scripts/migrate-tournament-id.mjs --verify
-```
+2. **转换。** 离线生成一个新的 SQLite 文件，并逐条读回核对；任何缺失或不一致都会中止且不留下文件。核对输出的 revision、选手和比赛数量。`notImported` 列出仅保留在归档中的记录（演示赛事、旧 `admins`、历史迁移归档等）。
 
-脚本使用 Atlas 事务，先把原赛事、私有曲库和受影响备份 ID 归档到 `tournament_id_migrations`，然后修改 `tournaments` / `song_libraries` 的 `_id` 和历史 `tournament_backups.tournamentId`。保留 body 原始字符串、revision、选手 / 比赛 / 曲目 ID、比分和曲库配置。任一步失败均回滚；目标记录已存在但旧记录仍在时拒绝覆盖；完整迁移后重复执行不写入。归档集合包含私有曲库，须与原数据库同样保护，纳入私有备份，不提供公开 API。会话与 demo 不变。
+   ```sh
+   npm run atlas:import -- .data/atlas-dump.ejson .data/tournaments.sqlite
+   ```
 
-`import-mongodb.mjs` 是历史 SQLite 导入工具，仍接受旧 `edition-1` 快照，仅用于空的隔离恢复库；恢复后补齐原私有曲库，再运行 ID 迁移，不能对当前生产库重复执行。新的曲库导入文件使用 `id: hachicats-20260927`。
+3. **放入数据卷。** 用 `scp` 传到服务器仓库目录旁的私有位置，在**首次启动服务之前**执行；目标已存在时会拒绝覆盖：
 
-2026-09-28 已执行 Atlas 数据迁移。现场确认目标 `tournaments` 库原为空，原始数据仍在 `hachicats`，因此使用事务将原库五个集合迁入目标库，同时将赛事 / 曲库键改为 `hachicats-20260927` 并转换历史备份引用。迁移时 revision 为 168，所有目标记录按原始内容逐项核对通过（仅改变上述键）；复制了会话 TTL 索引。原库保留，未删除或重置。
+   ```sh
+   docker compose build
+   docker compose run --rm -T app sh -c 'set -C; cat > /data/tournaments.sqlite' < <tournaments.sqlite 路径>
+   docker compose up -d --wait
+   docker compose exec -T app node manage.mjs status
+   ```
 
-完整迁移前 EJSON 备份位于本维护机忽略目录 `.data/migration/atlas-before-id-migration-8d7521d2-9edd-436e-9df1-4218e3319b48.ejson`，权限 600，包含私有数据，不能提交或公开。本次是跨库复制，未运行原位脚本的 `--apply`，因此目标库没有 `tournament_id_migrations` 归档；原库和本地完整备份承担此次回退来源。原位脚本的 `--verify` 用于确认目标键已切换。
+4. **切换域名前核对。** 在服务器上请求 `http://127.0.0.1:3000/api/tournaments/hachicats/20260927` 与 `.../centurylink/20261227`，与线上旧站同一接口的 `revision` 和内容比较。
+5. **切换。** 配置反向代理与证书，再将 `tournaments.ourtaiko.org` 的 DNS 指向服务器。域名不变时 SSO 回调无需修改；所有用户需要重新登录一次。用真实账号验证登录、普通账号被拒绝、管理员可读取比赛详情，不要录分或重置。
+6. **回退。** 把 DNS 指回 Vercel 即可，旧部署与 Atlas 均未改动。切换后若已在新站产生写入，回退会丢失这些写入。
+7. **收尾。** 稳定运行并确认异地备份后，由用户决定关闭 Vercel 项目与 Atlas 集群；然后删除 `scripts/atlas/`、`tests/atlas-import.test.mjs`、`atlas:import` 脚本、`mongodb` 开发依赖与 `vercel.json`，并精简本节。
 
-Vercel 应用发布和 Production 环境变量尚未在本次操作中变更。上线须使用新键代码及 `MONGODB_DB=tournaments`；若旧库在迁移后继续产生写入，切换前必须暂停写入并比对两库，不能直接覆盖新库或丢弃旧库新增赛况。
+`vercel.json` 目前只用来关闭 Vercel 的 Git 自动部署：新代码没有 Atlas 支持，被自动部署会使线上接口失效。Vercel 项目断开仓库连接之前不要删除它。
 
-## 12. 数据结构原始规划（实施路线已调整）
+## 13. SQLite 存储与维护命令
 
-参见 [MongoDB 原生字段与集合拆分规划](MONGODB-DATA-MODEL-PLAN.md)。这是历史设计讨论；用户随后要求直接落到最终分集合结构，实施结果见第 13 节。
+`lib/sqlite.ts` 使用 Node.js 内置的 `node:sqlite`，没有原生依赖。连接在首次请求时打开，一个进程只有一个连接；数据库为 WAL 模式，`busy_timeout` 5 秒，因此维护命令可以与服务同时运行。
 
-## 13. Atlas 分集合结构（schemaVersion 3）
+- **单写者：** 只运行一个 `app` 容器，数据卷放在本机磁盘，不要使用 NFS 等网络存储。更新时新旧容器短暂重叠不会损坏数据，CAS 仍然有效。
+- **整届一行：** 规则计算始终以整届状态为单位，`body` 保存整届 JSON，由 `lib/tournament-schema.ts` 在每次写入前严格校验（引用、重复 ID、版本一致）。校验失败不写入。
+- **结构版本：** `PRAGMA user_version` 记录表结构版本，打开数据库时在事务中自动升级；数据库版本高于代码时拒绝打开。修改表结构时在 `migrations` 数组**末尾追加**一项，不要改动已发布的条目，并在 `tests/storage.test.mjs` 增加旧库升级用例。
+- **赛事不会被请求创建：** 只有演示记录会自动初始化。
 
-按用户要求直接从旧 body 字符串迁到最终结构，没有 schemaVersion 2 的中间发布。`lib/mongo-tournaments.ts` 实现 Atlas repository；`lib/tournament-documents.ts` 做严格校验和无损拆分 / 重组；`lib/mongo-schema.ts` 配置约束和索引。公开目录及权限注册表仍在代码中，本次未引入数据库建赛后台或新增赛制。
+维护命令在服务器上为 `docker compose exec -T app node manage.mjs <命令>`，本地为 `DATABASE_PATH=<路径> npm run manage -- <命令>`：
 
-### 当前数据模型与读写
+| 命令 | 作用 |
+| --- | --- |
+| `status` | 各赛事的 revision、比赛数、曲库是否存在、人员数量 |
+| `init <赛事 ID>` | 创建已登记的空赛事；已存在时不改动 |
+| `library <赛事 ID> <文件\|->` | 首次导入私有曲库；内容不同时拒绝覆盖 |
+| `people <赛事 ID> <文件\|-> [--apply --revision N]` | 设置进行中赛事的主办方 / 管理员，默认只预检 |
+| `backup [--keep N]` | 在线整库备份 |
 
-- `tournaments`：赛事 `_id` 不变，仅保存 schemaVersion、revision、updatedAt、组别及记录计数，可设置 maintenance 阻断新后端写入。
-- `tournament_participants`：每位选手一条原生记录，包含 tournamentId、playerId、groupId、rosterOrder、name、seed、rating。
-- `matches`：每场比赛一条，包含 tournamentId、matchId、matchOrder 和原有场次字段。比分、选曲、Ban 仍嵌入该场。场次 seed 与选手初始 seed 分开保留。
-- 两个子集合物理 `_id` 是 `[tournamentId, 业务ID]` 的 JSON 数组字符串，消除拼接碰撞；对外的 playerId / matchId 不变。所有子集合操作必须包含 tournamentId。
-- 私有 `song_libraries` 不改写。新的 `tournament_backups` 使用 schemaVersion 3 + 原生 snapshot，不再写 body；历史备份按原格式保留。迁移归档 `tournament_schema_migrations.source` 为回退保留原始 body，不能公开。
-- 全量读取使用 snapshot 事务，缺少子记录、未知版本或跨赛事引用均拒绝服务。API 与 SQLite 的 `TournamentRow.body` 仍是内部兼容 DTO，Atlas 存储没有该字符串。
-- 规则计算仍在应用层，先读一致快照、计算，再以该整届 revision 在写事务内重新检查并提交。中途其他写入会使 CAS 失败，因此旧规则计算不能覆盖新状态；新客户端按现有机制重读再计算。
-- 提交只替换变化的选手 / 比赛文档，且和全局版本一起提交；晋级多场同步生效。变化或删除的子文档在同一个有序 bulkWrite 中先删除再插入，避免顺序调整时触发 `rosterOrder` 等唯一索引冲突（此前世纪汇调整 / 移除选手会因 E11000 返回 503）。比赛唯一索引覆盖 `(tournamentId, group, round, index)`，目前按八猫杯规则使用。
-- Atlas 重置在同一事务写完整 snapshot 并更新所有场次；备份或任何场次写入失败都回滚。本地 SQLite 保留原先的先备份再整届 CAS。
-- validators 拒绝旧后端向 schemaVersion 3 文档重新写入 body。未知新 schema 不能回退读旧 body。maintenance 字段仅被新代码识别，不能视为对所有历史部署的写入封锁。
-
-### 迁移工具
-
-以下工具都针对显式 MONGODB_DB 和赛事 ID；apply 每次先保存全库快照、索引和集合选项到忽略目录 `.data/migration/`，文件权限 600。只对目标赛事做事务转换，保留原始 revision 和业务字段，不调用 hydration 改写旧指定曲引用。
-
-```sh
-node --env-file=.env.local scripts/migrate-tournament-schema.mjs --dry-run hachicats-20260927
-node --env-file=.env.local scripts/migrate-tournament-schema.mjs --apply hachicats-20260927
-node --env-file=.env.local scripts/migrate-tournament-schema.mjs --verify hachicats-20260927
-```
-
-先核实活动数据库和源版本，暂停相关赛事写入或在尚未切换的目标库迁移。事务提交前要求源版本和原始 body 哈希仍等于完整备份；目标已有子记录则拒绝覆盖。已为 schemaVersion 3 时，apply 仅执行读取校验，不重新初始化。生产凭证不能用于 npm 的本地回归测试；Atlas 集成测试会自行创建隔离库。
-
-### 回退与发布边界
-
-数据库迁移和 Vercel 发布是两件事。旧后端不能读取 schemaVersion 3；必须发布本次代码并设置正确的 MONGODB_DB 才能切换到新库。原 hachicats 库保留时，原站可以继续读旧库，但它若有新增写入，不会自动同步到新库，切换前必须重新核对，不得用旧快照覆盖新比分。
-
-结构回退必须在维护期间执行：备份当前状态，从一致快照重组最新 TournamentRow，再在事务中替换为 legacy 文档并移除该赛事子记录；原生 snapshot 可作为重组来源。未发生业务写入时可使用归档原始字节；发生写入后不得直接恢复迁移前快照。当前未提供自动结构回退命令，需受控执行并验证。业务赛果恢复仍必须使用当前 revision + 1，不能借结构回退降低版本。
-
-验证包含原有规则 / 权限 / 指定曲边界 / 并发 / 重置测试、原生结构往返测试，以及隔离 Atlas 上真实事务、机台竞争、晋级、写失败回滚、备份失败、旧写入拒绝与会话测试。具体线上执行结果记录在本节末尾。
-
-### 本次执行记录：2026-09-28
-
-已完成 `tournaments` 数据库中 `hachicats-20260927` 的实际 schemaVersion 3 迁移。记录为 1 条元信息、50 位选手、48 场比赛；revision 保持 168。迁移前后按重组后的完整业务对象比较一致，原始 body 还保存在私有迁移归档；song_libraries 内容未改变。原 hachicats 库未修改，最终核对时其版本与备份仍一致。
-
-备份文件仅在当前维护机，已验证权限为 600：
-
-- 新旧两库完整预备份：`.data/migration/atlas-before-schema3-a1528ee0-061c-4bfa-93d1-887d56dcf7cf.ejson`。
-- apply 前目标库完整快照（含索引和集合选项）：`.data/migration/atlas-schema3-aa226389-78e3-46ab-aaa2-0fd5ed870f25.ejson`。
-
-通过：npm test、test:reset、test:storage、test:admins、typecheck、lint、build:server，以及自动独立 Atlas 测试库中的真实事务集成测试。最后用本地构建的实际后端处理器只读访问正式 Atlas，公开赛况 200、匿名私有详情 401、完整状态与备份一致；这不是 Vercel 线上新版本验收。
-
-Vercel 查询到当前 production 仍为 `b50e1fd`，本次未提交、推送或部署。网站仍需发布当前后端并设置 `MONGODB_DB=tournaments` 后使用新结构；发布前应再次确认旧库没有新增成绩。旧版本不支持新结构，不能仅更改线上数据库名。
+命令只接受 `lib/tournaments.ts` 中登记的赛事，不会输出曲目或 username。
 
 ## 14. 第二届世纪汇单店赛（CenturyLink，已结束）
 
-**已存档（2026-12-29，以对应 main 提交的部署为准）：** 赛事于 2026-12-27 结束，14 场全部确认。`/centurylink/20261227` 改为静态页面，从 `data/archive/centurylink-20261227.json`（revision 225）渲染，不再轮询接口，移除登录入口、管理 tab、「正在进行」区与 OBS 链接，最终排名移到对阵图上方。`lib/tournaments.ts` 标记 `archived: true`，目录显示「赛果存档」，OBS 控件显示赛事已结束，`set-tournament-people.mjs` 不再接受该赛事。存档由以下命令从公开接口生成：
+**已存档（2026-12-29）：** 赛事于 2026-12-27 结束，14 场全部确认。`/centurylink/20261227` 改为静态页面，从 `data/archive/centurylink-20261227.json`（revision 225）渲染，不再轮询接口，移除登录入口、管理 tab、「正在进行」区与 OBS 链接，最终排名移到对阵图上方。`lib/tournaments.ts` 标记 `archived: true`，目录显示「赛果存档」，OBS 控件显示赛事已结束，`manage people` 不再接受该赛事。存档由以下命令从公开接口生成：
 
 ```sh
 node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink 20261227
 ```
 
-需经代理访问外网的环境加 `NODE_USE_ENV_PROXY=1`。全部 38 个曲目条目赛前已由主办方公开，因此存档包含未实际演奏的决胜曲。Atlas 中的赛事、曲库、人员和备份未改动；后端接口及 `components/centurylink/` 管理组件保留但没有页面挂载，写接口对有权限的账号依然有效，此后的数据库改动不会反映到存档页面。不手改存档 JSON。
+需经代理访问外网的环境加 `NODE_USE_ENV_PROXY=1`。全部 38 个曲目条目赛前已由主办方公开，因此存档包含未实际演奏的决胜曲。数据库中的赛事、曲库、人员和备份未改动；后端接口及 `components/centurylink/` 管理组件保留但没有页面挂载，写接口对有权限的账号依然有效，此后的数据库改动不会反映到存档页面。不手改存档 JSON。
 
 **曲目更正：** 赛后确认的曲目录入错误登记在 `data/archive-corrections.json`（场次、原曲、实际曲目、说明），存档脚本生成时替换该场选曲与逐曲记录中的曲目，比分和胜负不变，并把更正写入存档的 `corrections` 字段；`note` 会公开显示在该场比赛详情中，卡片标「有备注」；更正与公开数据对不上时拒绝生成。目前一项：G10 第 1 首由曲 15 更正为曲 18（现场实际演奏）。涵在 G7 已打过曲 18，按规则同一阶段不能重复，但存档以现场实际为准。数据库仍是原录入，未改动。比分或胜负有误时需先更正数据库再重新存档。
 
 以下除「验证」外描述比赛期间的实时系统，仅供复用时参考。
 
-2026-09-30 更新：0-1 组各 Ban 1 / 各选 1、决赛逐首抽选、全部曲目提前公开。实现及本地验收已完成，生产生效以对应 main 提交的 Vercel Ready 状态及正式域名验收为准；本次更新不迁移或重置正式赛事。
+2026-09-30 更新：0-1 组各 Ban 1 / 各选 1、决赛逐首抽选、全部曲目提前公开。比赛期间按此执行。
 
 页面 `/centurylink/20261227`，赛事 ID `centurylink-20261227`（演示键 `demo-centurylink`），API 前缀 `/api/tournaments/centurylink/20261227`，复用 `/matches/[id]`、`/players`、`/songs`、`/reset`、`/access` 路由，由 `lib/tournament-api/*.ts` 按 `isCenturyLinkScope` 分派到 `lib/tournament-api/centurylink.ts`。赛制依据主办方文档中的正赛部分（海选、刷分赛、Last Chance 不在网站内）。
 
@@ -522,8 +508,8 @@ node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink
 - 对阵表 `clBracket`（`lib/centurylink.ts`）按赛制表固定 14 场：第一阶段 G1–G6（G5/G6 为 0-1 组，败者第 7–8 名）；第二阶段 G7–G11（G9/G10 败者第 5–6 名，G11 为殿军赛，败者第 4 名）；决赛阶段 G12 胜者组决赛、G13 败者组决赛（败者季军）、G14 总决赛（单场，无重置）。
 - 曲库内部 ID `cl-1`…`cl-32` 对应主办方编号 1–32，第一阶段用曲 1–10，第二阶段曲 5–18，决赛阶段曲 19–32（依主办方文档；登记表中的分组标题与此不同，以文档为准）。
 - 规则：G1–G6（首轮及 0-1 组）双方各 Ban 1 首、各选 1 首，两首总分；G7–G11 各 Ban 1、各选 1，再加指定曲（G11 为殿军赛指定曲），三首总分；G12–G14 各 Ban 1（G14 胜者组冠军 Ban 2），每次抽 1 首（最多 4 首），可在比赛前连续逐首抽完，不要求先登记比分；逐曲得分，先得 3 分胜（3:0 时无需演奏第四首），2:2 时演奏该场决胜曲。抽曲时自动保存当前比分和新增曲目；第一次抽曲后 Ban 锁定，已抽曲目不能删除、替换或重排。旧版本已保存的四首抽选表仍可继续录分，不自动清空或重新抽选。总分同分从本阶段曲库抽加赛曲。第一、第二阶段内一名选手不能重复游玩同一首（指定曲除外），决赛阶段不限制。「弃权 / 判负」直接指定胜者。
-- 存储：Atlas 仍用 schemaVersion 3 分集合。`tournaments` 元信息带 `format: 'centurylink'` 和 `ranking`（状态、确认的顺位）；`tournament_participants` 每人 `name`、`rankingScore`，`groupId: 'main'`；`matches` 使用 `group: 'main'`、`round` = 阶段、`index` = 场次号，满足既有唯一索引。SQLite 仍存整份 JSON。
-- 曲库文档 `song_libraries/centurylink-20261227`：`{ version: 1, format: 'centurylink', songs: [32 × {id, songID, difficultyIndex}], designated: {ranking, stage2, fourth, winnersFinal, losersFinal, grandFinal} }`，结构由 `lib/centurylink-song-library.ts` 校验。真实配置只在忽略目录 `.data/centurylink/` 和数据库中，不写入源码。
+- 存储：与八猫杯相同，整届一行；`body` 带 `format: 'centurylink'`、`players`（`name`、`rankingScore`）、`ranking`（状态、确认的顺位）和 14 场 `matches`（`group: 'main'`、`round` = 阶段、`index` = 场次号）。
+- 曲库记录 `song_libraries/centurylink-20261227`：`{ version: 1, format: 'centurylink', songs: [32 × {id, songID, difficultyIndex}], designated: {ranking, stage2, fourth, winnersFinal, losersFinal, grandFinal} }`，结构由 `lib/centurylink-song-library.ts` 校验。真实配置只在忽略目录 `.data/centurylink/` 和数据库中，不写入源码。
 
 ### 公开与权限
 
@@ -539,30 +525,21 @@ node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink
 3. 「赛程对阵」管理视图中打开比赛：选机台 → Ban / 选曲 → 生成比赛曲目 → 开始比赛 → 录分 → 确认赛果。G12–G14 完成 Ban 后依次点「抽取第 1 / 2 / 3 / 4 首曲目」，每次自动保存为草稿，可全部抽完再开始比赛，也可在比赛中继续逐首抽选；无需先登记上一首比分。开始比赛后，抽取会一并保存已填比分和抽选结果、向观众显示这一首；达到 3 分后直接确认赛果。同分时加入决胜曲，决胜曲同分再抽加赛曲；这两种新增曲目也会自动保存。
 4. 「重置第二届赛事」输入 `重置第二届世纪汇单店赛`：先备份，保留选手昵称，清空排位分数、顺位及全部比赛。
 
-### 首次上线步骤
+### 初始化
 
-2026-09-28 已在 Atlas `tournaments` 库执行一次：创建空赛事（revision 0、0 位选手、14 场比赛）及曲库文档，`--verify` 通过；执行前后 `hachicats-20260927` 的 revision（168）、选手 / 比赛数量和内容哈希不变。私有曲库文件仅在当前维护机 `.data/centurylink/`。
-
-生产环境不会从请求自动创建赛事。如需在其他库重建，用私有环境变量显式初始化：
-
-```sh
-node --env-file=<私有环境文件> scripts/init-centurylink.mjs .data/centurylink/centurylink-20261227-song-library.json --apply
-node --env-file=<私有环境文件> scripts/init-centurylink.mjs .data/centurylink/centurylink-20261227-song-library.json --verify
-```
-
-脚本只处理 `centurylink-20261227`：曲库已存在且内容不同时拒绝覆盖；赛事已存在时不改动（事务内 create-if-absent），不影响 `hachicats-20260927`。未初始化时公开页面会显示服务不可用。
+请求不会自动创建正式赛事。需要重建空赛事时运行 `manage init centurylink-20261227` 与 `manage library centurylink-20261227 <私有曲库.json>`；均不覆盖已有数据。已有数据应从 Atlas 迁移（第 12 节），不要用空赛事代替。
 
 ### 验证
 
 存档由 `node tests/archive.test.mjs` 校验：按排位分数和 `clBracket` 重放 14 场的参赛者、胜者与最终排名，核对曲目引用、主办方昵称，并确认存档页面不含轮询、SSO 或管理代码。
 
-`node tests/centurylink.test.mjs`（已加入 `npm test`）：排位 / 同分排序、三种比赛类型规则（G5/G6 Ban / 选曲同首轮）、逐首抽曲及 3:0 / 3:1 / 2:2、赛前连续逐首抽完、未录分时继续抽选、禁止批量抽取 / 替换 / 重排、旧四曲表兼容、阶段内不重复、加赛 / 决胜曲、晋级与最终排名、原生文档往返、公开过滤、API 权限与 revision、全部指定曲开赛前的匿名公开访问、重置后仍公开、重置备份。浏览器依赖测试覆盖新页面。原有 UI 验证包含排位录入与确认、G1 Ban / 选曲 / 录分。2026-09-30 在隔离 SQLite、本地生产构建中检查了 G5 Ban / 选曲 / 生成两曲 / 保存草稿、G12 逐首抽曲和比分自动保存、2:2 决胜曲 / 确认赛果 / 晋级、全部 6 首指定曲链接，以及 390px 手机布局（无横向溢出或浏览器错误）。npm test、typecheck、lint、npm run build 均通过。Atlas 集成测试（`tests/mongodb.test.mjs`）尚未针对 CenturyLink 格式运行。
+`node tests/centurylink.test.mjs`（已加入 `npm test`）：排位 / 同分排序、三种比赛类型规则（G5/G6 Ban / 选曲同首轮）、逐首抽曲及 3:0 / 3:1 / 2:2、赛前连续逐首抽完、未录分时继续抽选、禁止批量抽取 / 替换 / 重排、旧四曲表兼容、阶段内不重复、加赛 / 决胜曲、晋级与最终排名、存储结构校验、公开过滤、API 权限与 revision、全部指定曲开赛前的匿名公开访问、重置后仍公开、重置备份。浏览器依赖测试覆盖新页面。原有 UI 验证包含排位录入与确认、G1 Ban / 选曲 / 录分。2026-09-30 在隔离 SQLite、本地生产构建中检查了 G5 Ban / 选曲 / 生成两曲 / 保存草稿、G12 逐首抽曲和比分自动保存、2:2 决胜曲 / 确认赛果 / 晋级、全部 6 首指定曲链接，以及 390px 手机布局（无横向溢出或浏览器错误）。npm test、typecheck、lint、npm run build 均通过。
 
 ## 15. 赛事相册（本地实现，尚未发布）
 
 `/gallery` 按赛事展示所有相册：每场赛事一张封面（进入该赛事相册）加一条可横向滑动的胶片条；尚无照片的赛事列在「即将到来」。`/hachicats/20260927/gallery` 为八猫杯相册：全幅封面、可吸顶的章节导航（赛场、对决、颁奖、相聚），每章一张宽幅主图加瀑布流。点击任意照片打开灯箱，支持左右方向键、手机左右滑动、Esc 关闭，并预加载前后两张。入口：首页标题区「浏览赛事」旁的「赛事相册」按钮进入 `/gallery`；首页赛事卡片 → `/hachicats/20260927` → 赛事标题下方的「赛事相册」按钮进入该赛事相册。两个页面都是静态预渲染（○），不读取数据库或接口。
 
-照片原图放在 `public/<系列>/<届次>/`。每场赛事一份清单 `data/gallery/<赛事 ID>.json`：`directory` 指向照片文件夹，`cover` 为封面文件名（必须出现在某个章节中），`chapters` 按顺序列出章节及其照片（`file`、`alt` 替代文本、`caption` 标题）；`width`、`height`、`blurDataURL` 由脚本生成，不要手改。`lib/gallery.ts` 读取并解析清单，赛事名称和日期取自 `lib/tournaments.ts`。`next/image` 按清单尺寸和模糊占位渲染，并经 Vercel 图片优化按屏幕宽度输出，浏览器不会直接下载原图。
+照片原图放在 `public/<系列>/<届次>/`。每场赛事一份清单 `data/gallery/<赛事 ID>.json`：`directory` 指向照片文件夹，`cover` 为封面文件名（必须出现在某个章节中），`chapters` 按顺序列出章节及其照片（`file`、`alt` 替代文本、`caption` 标题）；`width`、`height`、`blurDataURL` 由脚本生成，不要手改。`lib/gallery.ts` 读取并解析清单，赛事名称和日期取自 `lib/tournaments.ts`。`next/image` 按清单尺寸和模糊占位渲染，并由服务自身（sharp）按屏幕宽度优化输出，结果缓存在容器内、重建后重新生成，浏览器不会直接下载原图。
 
 ### 添加或调整照片
 
@@ -595,7 +572,7 @@ node --env-file=<私有环境文件> scripts/init-centurylink.mjs .data/centuryl
 - `components/site-brand.tsx` / `site-footer.tsx` 复用 OurTaiko 原始品牌图标；八猫杯和世纪汇保留各自的页头身份。OBS 的透明页面背景、只读轮询、轮换和赛况数据逻辑不变，面板改为纸面风格。
 - 字体、首页背景、贴纸与品牌图标位于 `public/ourtaiko/`。`app/layout.tsx` 用 `next/font/local` 加载 `ChillRoundF.woff2`，设置 `display: swap`，不调用外部字体服务。保留该目录中的 `NOTICE`、`UPSTREAM-README.md`，站点页脚提供素材致谢；这些文件的来源说明不构成新的素材授权。
 - 仅修改展示层，不修改赛事 ID、API、权限、公开数据过滤、存档文件或数据库映射。八猫杯与相册继续静态预渲染。
-- 验证时按照 README 启动服务，清空 `MONGODB_URI` / `MONGODB_DB`，为本次演示指定独立 `DATABASE_PATH`。检查 320 / 390px 手机、760 / 850px 临界宽度及 1280px 桌面，覆盖目录链接、两届赛事标签、比赛抽屉、登录 / 演示管理、选手编辑、相册章节与灯箱；检查横向溢出、控制台、图片和键盘焦点。用 `npm test`、`npm run typecheck`、`npm run lint`、`npm run build` 验证现有行为及静态路由。
+- 验证时按照 README 启动服务，为本次演示指定独立 `DATABASE_PATH`。检查 320 / 390px 手机、760 / 850px 临界宽度及 1280px 桌面，覆盖目录链接、两届赛事标签、比赛抽屉、登录 / 演示管理、选手编辑、相册章节与灯箱；检查横向溢出、控制台、图片和键盘焦点。用 `npm test`、`npm run typecheck`、`npm run lint`、`npm run build` 验证现有行为及静态路由。
 
 本次本地验证：`npm test`、类型检查、lint 与生产构建通过；已在浏览器检查首页、两届赛事、登录 / 演示管理、相册的桌面与手机布局，320px 管理抽屉可选择长曲名并生成录分栏；赛果详情、相册翻页与 Esc 关闭正常。仅演示库录入排位分数，未连接或修改正式库。部分演示曲目的上游元数据缺失时继续显示编号 / 未知星级提示。未提交、推送或部署；OBS 桌面客户端与真实手机硬件未实测。
 
@@ -624,6 +601,6 @@ node --env-file=<私有环境文件> scripts/init-centurylink.mjs .data/centuryl
 
 ### 验证
 
-`node tests/obs.test.mjs`（已加入 `npm test`）覆盖公布 / 进行中筛选、机台顺序、输入不变、总分 / 胜曲数、缺失比分与曲名、姓名转义、结束移出和存档空态；`tests/song-boundaries.test.mjs` 包含 OBS 客户端依赖图。执行 typecheck、lint、`npm run build`，再在清空 `MONGODB_URI` 的隔离 SQLite 服务验证匿名访问、无 / 单 / 多场、3 秒轮换与淡入淡出、比分更新、新增 / 结束场次、断线恢复、未知路径 404、存档不轮询，以及 960px / 375px 下无横向溢出或浏览器错误。使用合成测试对阵，不操作正式赛事。
+`node tests/obs.test.mjs`（已加入 `npm test`）覆盖公布 / 进行中筛选、机台顺序、输入不变、总分 / 胜曲数、缺失比分与曲名、姓名转义、结束移出和存档空态；`tests/song-boundaries.test.mjs` 包含 OBS 客户端依赖图。执行 typecheck、lint、`npm run build`，再在本地演示服务验证匿名访问、无 / 单 / 多场、3 秒轮换与淡入淡出、比分更新、新增 / 结束场次、断线恢复、未知路径 404、存档不轮询，以及 960px / 375px 下无横向溢出或浏览器错误。使用合成测试对阵，不操作正式赛事。
 
 2026-10-01 本地验证：npm test、typecheck、lint、npm run build 全部通过。生产构建配合独立 SQLite 演示库，通过实际 API 创建、录分、结束测试对阵，浏览器测得轮换间隔约 3000ms 且存在中间透明度；检查了新场次自动出现、单场保持、全场结束后的等待、断线保留画面及恢复、未知地址 404、存档零赛事请求。960×720 与 375×812 下无横向溢出，未捕获浏览器运行错误。尚未在 OBS 桌面客户端实测；以上仅代表本地验证，生产发布须另行确认。本地演示曲库有缺失的上游元数据，已确认会显示编号 / 未知星级及提示。

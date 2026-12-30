@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 const dir = await mkdtemp(tmpdir() + '/hachicats-roster-test-');
-Object.assign(process.env, { DATABASE_PATH: dir + '/test.sqlite', MONGODB_URI: '', VERCEL: '', DEMO_MODE: 'true', APP_ORIGIN: 'http://127.0.0.1:5193' });
+Object.assign(process.env, { DATABASE_PATH: dir + '/test.sqlite', DEMO_MODE: 'true', APP_ORIGIN: 'http://127.0.0.1:5193' });
 try {
-  await build({ stdin: { contents: `export * from './lib/player-management'; export * from './lib/tournament-seed'; export * from './lib/store'; export * from './lib/migrate-players'; export * from './lib/reset-tournament'; export {playerPOST as POST} from './tests/fixtures/scoped-handlers';`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'cjs', conditions: ['react-server'], outfile: dir + '/test.cjs' });
-  const { makeTournament, applyPlayerAction, reserves, readTournament, db, POST, migratePlayers, resetTournament } = (await import(pathToFileURL(dir + '/test.cjs').href)).default;
+  await build({ stdin: { contents: `export * from './lib/player-management'; export * from './lib/tournament-seed'; export * from './lib/store'; export * from './lib/reset-tournament'; export {playerPOST as POST} from './tests/fixtures/scoped-handlers';`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'cjs', conditions: ['react-server'], outfile: dir + '/test.cjs' });
+  const { makeTournament, applyPlayerAction, reserves, readTournament, db, POST, resetTournament } = (await import(pathToFileURL(dir + '/test.cjs').href)).default;
   const initial = makeTournament();
   const replace = (t, playerId, side = 'a', matchId = 'siamese-r0-0') => applyPlayerAction(t, { type: 'replace', matchId, side, playerId });
   const swapped = replace(initial, 'siamese-p2');
@@ -76,17 +76,4 @@ try {
   const reset = await resetTournament(database, true, { revision: 1, confirmation: '重置演示赛事' }, 'tester');
   assert.deepEqual(reset.tournament.rosters, persisted.rosters);
   console.log('PASS authenticated API, Origin/body validation, atomic competing edits, stale rejection, public filtering, database hydration and roster-preserving reset.');
-
-  const legacy = makeTournament(true); delete legacy.rosters;
-  const row = { id: 'hachicats-20260927', revision: legacy.revision, body: JSON.stringify(legacy) };
-  await database.createTournament(row);
-  await assert.rejects(migratePlayers(database, false), /not been migrated/);
-  await assert.rejects(migratePlayers({ ...database, saveTournamentBackup: async () => { throw Error('backup failed'); } }, true));
-  assert.equal((await database.getTournament('hachicats-20260927')).body, row.body);
-  const migration = await migratePlayers(database, true);
-  assert.deepEqual(migration, { migrated: true, revision: 1, players: 48 });
-  const migrated = JSON.parse((await database.getTournament('hachicats-20260927')).body);
-  assert.deepEqual(migrated.matches, legacy.matches, 'Migration must leave all match bytes/data intact');
-  assert.equal((await migratePlayers(database, true)).migrated, false);
-  console.log('PASS legacy migration backup failure, unchanged scores/advancement, monotonic revision and idempotent re-run.');
 } finally { await rm(dir, { recursive: true, force: true }); }

@@ -1,5 +1,5 @@
 import { hachicatsScope, tournamentStorageId, type TournamentScope } from "./tournament-scope";
-import { makeTournament, rosters } from "./tournament-seed";
+import { makeTournament } from "./tournament-seed";
 import { runtime } from "@/lib/runtime";
 export { runtime } from "@/lib/runtime";
 import {
@@ -19,18 +19,14 @@ export async function readTournament(scope: TournamentScope = hachicatsScope(isD
   const id = tournamentStorageId(scope);
   let row = await db().getTournament(id);
   if (!row) {
-    if (runtime.MONGODB_URI && !scope.demo)
-      throw new Error("Production tournament must be imported before serving requests");
-    const initial = makeTournament(scope.demo);
+    // A real event is provisioned explicitly (npm run manage); a request must never create one.
+    if (!scope.demo) throw new Error("Tournament has not been provisioned");
+    const initial = makeTournament(true);
     await db().createTournament({ id, revision: 0, body: JSON.stringify(tournamentState(initial)) });
     row = await db().getTournament(id);
   }
   const stored = JSON.parse(row!.body) as StoredTournament;
-  if (!stored.rosters) {
-    if (runtime.MONGODB_URI && !scope.demo)
-      throw new Error("Production players must be migrated before serving requests");
-    stored.rosters = structuredClone(rosters);
-  }
+  if (!stored.rosters) throw new Error("Tournament roster is missing");
   return hydrateTournament(stored);
 }
 export async function writeTournament(next: Tournament, previous: number, scope: TournamentScope = hachicatsScope(isDemo())) {

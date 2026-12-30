@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const dir = await mkdtemp(tmpdir() + '/tournament-scope-');
 Object.assign(process.env, {
-  DATABASE_PATH: dir + '/test.sqlite', MONGODB_URI: '', MONGODB_DB: '', VERCEL: '',
+  DATABASE_PATH: dir + '/test.sqlite',
   DEMO_MODE: 'false', APP_ORIGIN: 'http://127.0.0.1:5192',
   SSO_ISSUER: 'https://sso.example', SSO_CLIENT_ID: 'existing-client', SSO_CLIENT_SECRET: 'test-only',
 });
@@ -109,7 +109,7 @@ try {
   assert.equal(await db.getTournament('edition-1'), null, 'Legacy storage ID must not be recreated');
   console.log('PASS existing event maps in place; scoped and legacy reads agree and preserve exact stored bytes/revisions and song mappings.');
 
-  const methods = ['getTournament','getTournamentPeople','getSongLibrary','createTournament','createSongLibrary','updateTournament','saveTournamentBackup','getSession'];
+  const methods = ['getTournament','getTournamentPeople','getSongLibrary','createTournament','createSongLibrary','updateTournament','updateTournamentWithBackup','getSession'];
   const originals = Object.fromEntries(methods.map(name => [name, db[name]]));
   let storageCalls = 0;
   for (const name of methods) db[name] = async (...args) => { storageCalls++; return originals[name](...args); };

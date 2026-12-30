@@ -114,7 +114,7 @@ async function renewSession(row: SessionRow): Promise<SessionRow | null> {
       row = latest;
       continue;
     }
-    // CAS in the shared database serializes refreshes across Vercel instances.
+    // CAS in the shared database serializes refreshes across tabs and processes.
     const locked = JSON.stringify({ ...session, refreshLease: {
       owner: oidc.randomState(), until: Date.now() + refreshLeaseDuration,
     } });
