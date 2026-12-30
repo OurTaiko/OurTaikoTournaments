@@ -1,0 +1,30 @@
+name: ourtaiko-tournaments
+
+services:
+  app:
+    build: .
+    image: ourtaiko-tournaments:local
+    init: true
+    restart: unless-stopped
+    # Loopback only: TLS and the public hostname belong to the reverse proxy on the host.
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN in .env}
+      DEMO_MODE: "false"
+      SSO_ISSUER: ${SSO_ISSUER:?set SSO_ISSUER in .env}
+      SSO_CLIENT_ID: ${SSO_CLIENT_ID:?set SSO_CLIENT_ID in .env}
+      SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:?set SSO_CLIENT_SECRET in .env}
+    # SQLite allows one writer on a local disk: do not scale this service or use network storage.
+    volumes:
+      - data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  data:

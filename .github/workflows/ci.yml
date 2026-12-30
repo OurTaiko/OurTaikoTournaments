@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npx next typegen
+      - run: npm run typecheck
+      - run: npm test
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t ourtaiko-tournaments:ci .
+      # Demo login only answers on loopback, so share the host network instead of publishing a port.
+      - name: API test against the image
+        run: |
+          docker run -d --name app --network host -e HOSTNAME=127.0.0.1 -e PORT=5192 \
+            -e DEMO_MODE=true -e APP_ORIGIN=http://127.0.0.1:5192 ourtaiko-tournaments:ci
+          timeout 60 sh -c 'until curl -sf http://127.0.0.1:5192/api/health; do sleep 1; done'
+          TEST_ORIGIN=http://127.0.0.1:5192 node tests/api.test.mjs
+          docker exec app node manage.mjs status
+      - if: failure()
+        run: docker logs app

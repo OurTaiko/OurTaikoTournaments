@@ -1,0 +1,15 @@
+# Allow-list: untracked private files (spreadsheets, databases, dumps) can never enter the image.
+*
+!app
+!components
+!data
+!lib
+!public
+!scripts
+!components.json
+!next.config.ts
+!package.json
+!package-lock.json
+!.npmrc
+!postcss.config.mjs
+!tsconfig.json
