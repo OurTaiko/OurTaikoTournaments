@@ -3,13 +3,12 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 
 const dir = await mkdtemp(tmpdir() + "/hachicats-players-");
 process.env.DATABASE_PATH = dir + "/test.sqlite";
 process.env.DEMO_MODE = "false";
-process.env.MONGODB_URI = "";
-process.env.VERCEL = "";
 try {
   await build({
     stdin: {
@@ -68,7 +67,10 @@ try {
     match[side].name = "旧的错误姓名";
     delete match[side].rating;
   }
-  await db().createTournament({ id: "hachicats-20260927", revision: legacy.revision, body: JSON.stringify(legacy) });
+  await db().ping();
+  const sql = new DatabaseSync(process.env.DATABASE_PATH);
+  sql.prepare("INSERT INTO tournaments (id, revision, body) VALUES (?, ?, ?)").run("hachicats-20260927", legacy.revision, JSON.stringify(legacy));
+  sql.close();
   const current = await readTournament();
   assert.deepEqual(tournamentState(current), tournamentState(legacy));
   for (const match of current.matches) for (const side of ["a", "b"]) {
@@ -90,7 +92,7 @@ try {
   assert.deepEqual(hydrateTournament(saved), next);
   assert.deepEqual(await readTournament(), next);
   assert.equal(next.matches.find((m) => m.id === "ragdoll-r1-1").a.rating, 11.06);
-  await assert.rejects(() => writeTournament(current, current.revision), /刚被/);
+  await assert.rejects(() => writeTournament(next, current.revision), /刚被/);
   console.log("PASS normalized ID persistence, rating after advancement, round-trip and stale-write protection");
 } finally {
   await rm(dir, { recursive: true, force: true });

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 const dir = await mkdtemp(tmpdir() + '/ott-renewal-');
-Object.assign(process.env, { DATABASE_PATH: dir + '/test.sqlite', MONGODB_URI: '', VERCEL: '',
+Object.assign(process.env, { DATABASE_PATH: dir + '/test.sqlite',
   DEMO_MODE: 'false', APP_ORIGIN: 'https://cats.example', SSO_ISSUER: 'https://sso.example',
   SSO_CLIENT_ID: 'cats', SSO_CLIENT_SECRET: 'test-secret' });
 const originalFetch = globalThis.fetch, originalNow = Date.now;

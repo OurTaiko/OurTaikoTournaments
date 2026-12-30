@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 const dir = await mkdtemp(tmpdir() + '/hachicats-admins-');
-Object.assign(process.env, { DATABASE_PATH: dir + '/test.sqlite', MONGODB_URI: '', VERCEL: '', DEMO_MODE: 'false', APP_ORIGIN: 'https://cats.example', SSO_ISSUER: 'https://sso.example', SSO_CLIENT_ID: 'cats', SSO_CLIENT_SECRET: 'test-secret', ADMIN_USERNAMES: 'ordinary' });
+Object.assign(process.env, { DATABASE_PATH: dir + '/test.sqlite', DEMO_MODE: 'false', APP_ORIGIN: 'https://cats.example', SSO_ISSUER: 'https://sso.example', SSO_CLIENT_ID: 'cats', SSO_CLIENT_SECRET: 'test-secret', ADMIN_USERNAMES: 'ordinary' });
 const originalFetch = globalThis.fetch;
 try {
   await build({ stdin: { contents: "export * from './lib/sso-session'; export * from './lib/auth-navigation'; export {viewer,requireAdmin,saveSession} from './lib/auth'; export {runtime} from './lib/runtime'; export {GET as authGet} from './app/api/auth/[action]/route';", resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'cjs', outfile: dir+'/test.cjs' });

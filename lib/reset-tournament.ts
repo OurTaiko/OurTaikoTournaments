@@ -4,7 +4,7 @@ import type { Database } from './database';
 import { RuleError } from './rules';
 import { hydrateTournament, tournamentState, type StoredTournament, type Tournament } from './tournament';
 import { makeCenturyLink, type CenturyLink } from './centurylink';
-import { validateCenturyLink } from './tournament-documents';
+import { validateCenturyLink } from './tournament-schema';
 import { resetConfirmation } from './reset-confirmation';
 
 export async function resetTournament(database: Database, demo: boolean, input: unknown, actor: string, scope: TournamentScope = hachicatsScope(demo)) {
@@ -37,17 +37,8 @@ export async function resetTournament(database: Database, demo: boolean, input: 
     body = JSON.stringify(tournamentState(reset));
   }
   const backupId = crypto.randomUUID();
-  const backup = { ...current, id: backupId, tournamentId: id, createdAt: new Date().toISOString(), actor };
-  const row = { id, revision: next.revision, body };
-  // Atlas commits the snapshot and every affected document atomically.
-  // SQLite/D1 retain backup-before-CAS with the existing whole-state storage.
-  let updated: boolean;
-  if (database.updateTournamentWithBackup) {
-    updated = await database.updateTournamentWithBackup(row, revision, backup);
-  } else {
-    await database.saveTournamentBackup(backup);
-    updated = await database.updateTournament(row, revision);
-  }
+  const updated = await database.updateTournamentWithBackup({ id, revision: next.revision, body }, revision,
+    { id: backupId, createdAt: new Date().toISOString(), actor });
   if (!updated)
     throw new RuleError('赛况已更新，本次未重置，请重新确认。', 409);
   return { tournament: next, backupId };

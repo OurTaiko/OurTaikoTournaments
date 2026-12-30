@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 
 const dir = await mkdtemp(tmpdir() + '/hachicats-match-concurrency-');
 Object.assign(process.env, {
-  DATABASE_PATH: dir + '/test.sqlite', MONGODB_URI: '', MONGODB_DB: '', VERCEL: '',
+  DATABASE_PATH: dir + '/test.sqlite',
   DEMO_MODE: 'true', APP_ORIGIN: 'http://127.0.0.1:5195', SSO_CLIENT_SECRET: '',
 });
 const originalFetch = globalThis.fetch;

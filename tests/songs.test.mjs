@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 
 const dir = await mkdtemp(tmpdir() + '/hachicats-songs-');
-Object.assign(process.env, { DATABASE_PATH: dir + '/test.sqlite', MONGODB_URI: '', VERCEL: '', DEMO_MODE: 'false', APP_ORIGIN: 'http://127.0.0.1:5192' });
+Object.assign(process.env, { DATABASE_PATH: dir + '/test.sqlite', DEMO_MODE: 'false', APP_ORIGIN: 'http://127.0.0.1:5192' });
 const originalFetch = globalThis.fetch;
 const originalNow = Date.now;
 try {

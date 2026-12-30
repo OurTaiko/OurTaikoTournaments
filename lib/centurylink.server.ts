@@ -1,8 +1,8 @@
 import 'server-only';
 import { tournamentStorageId, type TournamentScope } from './tournament-scope';
-import { db, runtime } from './store';
+import { db } from './store';
 import { RuleError } from './rules';
-import { validateCenturyLink } from './tournament-documents';
+import { validateCenturyLink } from './tournament-schema';
 import { demoCenturyLinkSongLibrary, parseCenturyLinkSongLibrary, type CenturyLinkSongLibrary } from './centurylink-song-library';
 import { songMetadata } from './song-catalog.server';
 import { resolveSong, type SongCatalog } from './songs';
@@ -20,10 +20,9 @@ export async function readCenturyLink(scope: TournamentScope): Promise<CenturyLi
   const id = tournamentStorageId(scope);
   let row = await db().getTournament(id);
   if (!row) {
-    // Production must be provisioned explicitly; never create it from a request by accident.
-    if (runtime.MONGODB_URI && !scope.demo)
-      throw new Error('Production tournament must be initialized before serving requests');
-    await db().createTournament({ id, revision: 0, body: JSON.stringify(makeCenturyLink(scope.demo ? demoPlayers : [])) });
+    // A real event is provisioned explicitly (npm run manage); a request must never create one.
+    if (!scope.demo) throw new Error('Tournament has not been provisioned');
+    await db().createTournament({ id, revision: 0, body: JSON.stringify(makeCenturyLink(demoPlayers)) });
     row = await db().getTournament(id);
   }
   return validateCenturyLink(JSON.parse(row!.body), row!.revision);

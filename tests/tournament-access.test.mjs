@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const dir = await mkdtemp(tmpdir() + '/tournament-access-');
 Object.assign(process.env, {
-  DATABASE_PATH: dir + '/test.sqlite', MONGODB_URI: '', MONGODB_DB: '', VERCEL: '', DEMO_MODE: 'false',
+  DATABASE_PATH: dir + '/test.sqlite', DEMO_MODE: 'false',
   APP_ORIGIN: 'http://127.0.0.1:5192', SSO_ISSUER: 'https://sso.example', SSO_CLIENT_ID: 'test-client', SSO_CLIENT_SECRET: 'test-only',
 });
 const originalFetch = globalThis.fetch;
@@ -17,6 +17,9 @@ try {
     export * from './lib/sso-profiles.server';
     export * from './lib/tournament-scope';
     export {db} from './lib/store';
+    export {tournamentState} from './lib/tournament';
+    export {makeTournament} from './lib/tournament-seed';
+    export {makeCenturyLink} from './lib/centurylink';
     export {GET as access} from './app/api/tournaments/[series]/[edition]/access/route';
     export {GET as organizers} from './app/api/tournaments/[series]/[edition]/organizers/route';
     export {liveOrganizerNames} from './lib/tournament-api/organizers';
@@ -28,13 +31,15 @@ try {
   const century = api.resolveTournamentScope('centurylink-20261227', false);
   const demo = api.resolveTournamentScope('hachicats-20260927', true);
   const db = api.db();
-  await db.createTournament({id:'hachicats-20260927',revision:0,body:'{}'}, {organizers:['grace0512','Nue'],admins:['event-admin','grace0512']});
-  await db.createTournament({id:'centurylink-20261227',revision:0,body:'{}'}, {organizers:['fei'],admins:[]});
-  await db.createTournament({id:'demo',revision:0,body:'{}'}, {organizers:['demo-host'],admins:[]});
-  await db.createTournament({id:'old-event',revision:0,body:'{}'});
+  const hachiBody = JSON.stringify(api.tournamentState(api.makeTournament()));
+  const centuryBody = JSON.stringify(api.makeCenturyLink());
+  await db.createTournament({id:'hachicats-20260927',revision:0,body:hachiBody}, {organizers:['grace0512','Nue'],admins:['event-admin','grace0512']});
+  await db.createTournament({id:'centurylink-20261227',revision:0,body:centuryBody}, {organizers:['fei'],admins:[]});
+  await db.createTournament({id:'demo',revision:0,body:hachiBody}, {organizers:['demo-host'],admins:[]});
+  await db.createTournament({id:'old-event',revision:0,body:hachiBody});
   assert.deepEqual(await db.getTournamentPeople('old-event'),{organizers:[],admins:[]});
   assert.equal(await db.getTournamentPeople('missing'),null);
-  await db.createTournament({id:'centurylink-20261227',revision:0,body:'{}'}, {organizers:['replacement'],admins:[]});
+  await db.createTournament({id:'centurylink-20261227',revision:0,body:centuryBody}, {organizers:['replacement'],admins:[]});
   assert.deepEqual(await db.getTournamentPeople('centurylink-20261227'),{organizers:['fei'],admins:[]});
   assert.equal(await api.canManageTournament(demo,{id:'d',username:'fei',admin:false,demo:false}),false);
   const identity = (username, admin = false, demo = false) => ({id:'verified-sub', username, name:'grace0512', admin, demo});

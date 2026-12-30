@@ -7,22 +7,23 @@
   },
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "next build --webpack",
-    "start": "next start",
-    "lint": "eslint . --ignore-pattern .next",
+    "build": "next build --webpack && node scripts/assemble-standalone.mjs",
+    "start": "node .next/standalone/server.js",
+    "lint": "eslint . --ignore-pattern .next --ignore-pattern dist",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/session-renewal.test.mjs && node tests/rules.test.mjs && node tests/players.test.mjs && node tests/player-management.test.mjs && node tests/songs.test.mjs && node tests/song-boundaries.test.mjs && node tests/match-concurrency.test.mjs && node tests/match-summary.test.mjs && node tests/tournament-summary.test.mjs && node tests/tournament-scope.test.mjs && node tests/tournament-access.test.mjs && node tests/tournament-id-migration.test.mjs && node tests/tournament-documents.test.mjs && node tests/archive.test.mjs && node tests/centurylink.test.mjs && node tests/gallery.test.mjs && node tests/obs.test.mjs",
+    "test": "node tests/storage.test.mjs && node tests/manage.test.mjs && node tests/atlas-import.test.mjs && node tests/admins.test.mjs && node tests/reset.test.mjs && node tests/session-renewal.test.mjs && node tests/rules.test.mjs && node tests/players.test.mjs && node tests/player-management.test.mjs && node tests/songs.test.mjs && node tests/song-boundaries.test.mjs && node tests/match-concurrency.test.mjs && node tests/match-summary.test.mjs && node tests/tournament-summary.test.mjs && node tests/tournament-scope.test.mjs && node tests/tournament-access.test.mjs && node tests/archive.test.mjs && node tests/centurylink.test.mjs && node tests/gallery.test.mjs && node tests/obs.test.mjs",
     "test:api": "node tests/api.test.mjs",
     "test:storage": "node tests/storage.test.mjs",
     "test:admins": "node tests/admins.test.mjs",
     "test:sessions": "node tests/session-renewal.test.mjs",
-    "test:reset": "node tests/reset.test.mjs"
+    "test:reset": "node tests/reset.test.mjs",
+    "manage": "esbuild scripts/manage.ts --bundle --platform=node --format=esm --outfile=dist/manage.mjs --log-level=warning && node dist/manage.mjs",
+    "atlas:import": "esbuild scripts/atlas/import.ts --bundle --platform=node --format=esm --external:mongodb --outfile=dist/atlas-import.mjs --log-level=warning && node dist/atlas-import.mjs"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "^1.31.0",
-    "mongodb": "^6.21.0",
     "next": "16.3.4",
     "openid-client": "^6.8.8",
     "radix-ui": "^1.6.7",
@@ -40,6 +41,7 @@
     "esbuild": "^0.28.2",
     "eslint": "9.39.4",
     "eslint-config-next": "16.3.4",
+    "mongodb": "^6.21.0",
     "tailwindcss": "4.2.1",
     "tw-animate-css": "^1.4.0",
     "typescript": "5.9.3"

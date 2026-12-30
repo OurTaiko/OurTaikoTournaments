@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 
 const dir = await mkdtemp(tmpdir() + '/centurylink-');
 Object.assign(process.env, {
-  DATABASE_PATH: dir + '/test.sqlite', MONGODB_URI: '', MONGODB_DB: '', VERCEL: '',
+  DATABASE_PATH: dir + '/test.sqlite',
   DEMO_MODE: 'false', APP_ORIGIN: 'http://127.0.0.1:5192',
   SSO_ISSUER: 'https://sso.example', SSO_CLIENT_ID: 'existing-client', SSO_CLIENT_SECRET: 'test-only',
 });
@@ -14,7 +14,7 @@ try {
   await build({ stdin: { contents: `
     export * from './lib/centurylink';
     export * from './lib/centurylink-rules';
-    export * from './lib/tournament-documents';
+    export * from './lib/tournament-schema';
     export { demoCenturyLinkSongLibrary } from './lib/centurylink-song-library';
     export { db } from './lib/store';
     export { resetTournament } from './lib/reset-tournament';
@@ -157,23 +157,17 @@ try {
   assert.throws(() => api.applyClAction(t, 'G14', { type: 'draft' }), /已确认/);
   console.log('PASS CenturyLink ranking seeds, ban/pick/draw/designated/points rules, stage no-repeat, tiebreaks, advancement and standings.');
 
-  // --- Native document round trip and public filtering ---
-  const row = { id: 'centurylink-20261227', revision: t.revision, body: JSON.stringify(t) };
-  const parts = api.splitTournament(row);
-  assert.equal(parts.tournament.format, 'centurylink');
-  assert.equal(parts.participants.length, 8);
-  assert.equal(parts.matches.length, 14);
-  assert.equal(new Set(parts.matches.map(x => JSON.stringify([x.group, x.round, x.index]))).size, 14, 'Unique index key per match');
-  assert.deepEqual(JSON.parse(api.joinTournament(parts.tournament, parts.participants.toReversed(), parts.matches.toReversed()).body), t);
+  // --- Storage validation and public filtering ---
+  assert.deepEqual(api.validateStoredTournament(JSON.parse(JSON.stringify(t)), t.revision), t);
   for (const mutate of [s => { s.revision++; }, s => { s.matches[0].a = 'missing'; }, s => { s.extra = 1; }, s => { s.ranking.seeds.push('missing'); }]) {
     const broken = structuredClone(t); mutate(broken);
-    assert.throws(() => api.splitTournament({ ...row, body: JSON.stringify(broken) }));
+    assert.throws(() => api.validateStoredTournament(broken, t.revision));
   }
   const hidden = structuredClone(t); hidden.matches[0].published = false;
   assert.deepEqual(api.publicCenturyLink(hidden).matches[0].scores, []);
   const pending = api.makeCenturyLink([{ id: 'p', name: 'p', rankingScore: 123 }]);
   assert.equal(api.publicCenturyLink(pending).players[0].rankingScore, null);
-  console.log('PASS CenturyLink state round-trips through native split documents; malformed references fail closed; drafts stay private.');
+  console.log('PASS CenturyLink state passes storage validation; malformed references fail closed; drafts stay private.');
 
   // --- Scoped API: authorization, all announced songs, SQLite isolation ---
   const db = api.db();
@@ -197,6 +191,9 @@ try {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   assert.equal((await api.state(request(), context('G1', '20261228'))).status, 404);
+  assert.equal((await api.state(request(), context())).status, 503, 'A request must never create a real event');
+  assert.equal(await db.getTournament('centurylink-20261227'), null);
+  await db.createTournament({ id: 'centurylink-20261227', revision: 0, body: JSON.stringify(api.makeCenturyLink()) });
   const initial = await (await api.state(request(), context())).json();
   assert.equal(initial.tournament.format, 'centurylink');
   assert.equal(initial.tournament.players.length, 0);
