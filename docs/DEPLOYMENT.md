@@ -168,7 +168,7 @@ curl http://127.0.0.1:3000/api/health
    ```
 
    Nginx 若运行在容器中，`127.0.0.1` 指向的是 Nginx 容器自己，处理方式见维护手册第 6 节。
-4. **SSO。** 在 HachiCats 应用中新增回调地址，必须完全一致，旧回调先保留：
+4. **SSO。** 在 HachiCats 应用中新增回调地址，必须完全一致：
 
    ```text
    https://t.ot.sakura-bot.cn/api/auth/callback
@@ -212,7 +212,7 @@ rm ~/ourtaiko-tournaments/tournaments.sqlite ~/ourtaiko-tournaments/ourtaiko-tou
 
 ## 9. 收尾
 
-- **旧链接：** 需要让 `tournaments.ourtaiko.org` 继续可用时，在 Cloudflare 为它添加一条已开启代理的 DNS 记录，并设置保留路径的 302 跳转到新域名，稳定后改为 301。
+- **旧链接（可选）：** `tournaments.ourtaiko.org` 已停止解析。需要让旧链接继续可用时，在 Cloudflare 为它添加一条已开启代理的 DNS 记录，并设置保留路径的 302 跳转到新域名，稳定后改为 301。
 - **旧数据：** 稳定运行一段时间前，保留 Vercel 项目与 Atlas 集群；之后的清理见维护手册第 12 节。
 - **本地凭证：** 删除 `.env.atlas`，并在 Atlas 移除第 2 节添加的 IP。
 

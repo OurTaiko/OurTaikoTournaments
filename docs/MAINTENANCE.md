@@ -4,11 +4,11 @@
 
 ## 1. 生产环境与已知边界
 
-> **切换状态：** 仓库已改为 Docker 单容器 + SQLite，但**尚未部署到服务器**。在按第 12 节完成切换之前，线上站点仍是此前部署在 Vercel、读取 Atlas 的旧版本。`vercel.json` 关闭了 Git 自动部署，合并本版本不会替换线上站点。
+> **切换状态：** 仓库已改为 Docker 单容器 + SQLite，但**尚未部署到服务器**。旧域名 `tournaments.ourtaiko.org` 的 DNS 记录已由维护者删除，旧站不再对外提供；正式数据仍在 Atlas，按第 12 节迁移。`vercel.json` 关闭了 Vercel 的 Git 自动部署。
 
 | 项目 | 当前约定 |
 | --- | --- |
-| 网站 | 当前为 `https://tournaments.ourtaiko.org`（Vercel）；服务器使用 `https://t.ot.sakura-bot.cn`，尚未启用 |
+| 网站 | `https://t.ot.sakura-bot.cn`，尚未启用 |
 | 仓库 / 主分支 | `OurTaiko/OurTaikoTournaments` / `main` |
 | 运行方式 | 一个 Docker 容器（`compose.yaml` 的 `app` 服务），Node.js 24，同一进程提供页面、静态资源、图片优化和 API |
 | 构建 | `Dockerfile` → `npm run build` → `next build --webpack`（standalone 输出）+ `scripts/assemble-standalone.mjs` |
@@ -439,7 +439,7 @@ docker compose up -d --build --wait
 
 ## 12. 从 Vercel + Atlas 切换到服务器
 
-**状态：工具已完成并用隔离的 MongoDB 容器与合成数据验证；正式数据尚未迁移。** 迁移对 Atlas 只读，随时可以放弃并继续使用旧站点。
+**状态：工具已完成并用隔离的 MongoDB 容器与合成数据验证；正式数据尚未迁移。** 迁移对 Atlas 只读，失败可以重来。
 
 前提：Atlas 中两届赛事均为 schemaVersion 3。准备一个包含 `MONGODB_URI`、`MONGODB_DB=tournaments` 的私有环境文件，在能连接 Atlas 且已 `npm ci` 的维护机上执行；这两个变量不需要出现在服务器上。
 
@@ -465,9 +465,9 @@ docker compose up -d --build --wait
    docker compose exec -T app node manage.mjs status
    ```
 
-4. **切换域名前核对。** 在服务器上请求 `http://127.0.0.1:3000/api/tournaments/hachicats/20260927` 与 `.../centurylink/20261227`，与线上旧站同一接口的 `revision` 和内容比较。
-5. **启用新域名。** 服务器位于中国大陆，使用已有主域名下的 `t.ot.sakura-bot.cn`，不沿用 `tournaments.ourtaiko.org`（指向大陆服务器需要先为 `ourtaiko.org` 备案）。在 SSO 登记回调 `https://t.ot.sakura-bot.cn/api/auth/callback`，**保留旧回调**；添加 DNS 记录，配置证书与反向代理。用真实账号验证登录、普通账号被拒绝、管理员可读取比赛详情，不要录分或重置。所有用户需要在新域名重新登录。
-6. **跳转旧域名。** 新站验证通过后，将 `tournaments.ourtaiko.org` 保留路径地 302 跳转到新域名，跳转由大陆以外的服务提供。跳转生效前旧站仍可写入 Atlas，两边数据互不同步，期间不要在任何一边录分。稳定后再改为 301。**回退**时撤销跳转即可，旧部署与 Atlas 均未改动；新站上已产生的写入不会带回旧站。
+4. **切换域名前核对。** 在服务器上请求 `http://127.0.0.1:3000/api/tournaments/hachicats/20260927` 与 `.../centurylink/20261227`，与 `data/archive/` 中对应存档的 `revision` 比较（八猫杯 168、世纪汇 225）。
+5. **启用新域名。** 服务器位于中国大陆，使用已有主域名下的 `t.ot.sakura-bot.cn`，不沿用 `tournaments.ourtaiko.org`（指向大陆服务器需要先为 `ourtaiko.org` 备案）。在 SSO 登记回调 `https://t.ot.sakura-bot.cn/api/auth/callback`；添加 DNS 记录，配置证书与反向代理。用真实账号验证登录、普通账号被拒绝、管理员可读取比赛详情，不要录分或重置。所有用户需要在新域名重新登录。
+6. **旧域名（可选）。** 旧域名已停止解析。需要让旧链接继续可用时，在 Cloudflare 添加已开启代理的记录，并保留路径地 302 跳转到新域名，稳定后改为 301。**回退**时恢复旧 DNS 记录指向 Vercel，前提是旧部署与 Atlas 仍保留；新站上已产生的写入不会带回旧站。
 7. **收尾。** 稳定运行并确认异地备份后，由用户决定关闭 Vercel 项目与 Atlas 集群；然后删除 `scripts/atlas/`、`tests/atlas-import.test.mjs`、`atlas:import` 脚本、`mongodb` 开发依赖与 `vercel.json`，并精简本节。
 
 `vercel.json` 目前只用来关闭 Vercel 的 Git 自动部署：新代码没有 Atlas 支持，被自动部署会使线上接口失效。Vercel 项目断开仓库连接之前不要删除它。
