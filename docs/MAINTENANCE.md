@@ -59,6 +59,9 @@ flowchart LR
 | `data/archive/centurylink-20261227.json` | 世纪汇最终公开赛况与曲目（revision 225）；生成与校验方式同上 |
 | `data/archive-corrections.json` | 赛后确认的曲目更正，存档脚本生成时应用（见第 14 节） |
 | `lib/tournament-api/organizers.ts` | 主办方昵称接口：已存档赛事返回静态昵称，进行中赛事经 SSO 查询 |
+| `app/[series]/[edition]/register/page.tsx` / `components/registration/` | 报名页：选手报名与获取 rating、主办方设置与审核（第 18 节） |
+| `lib/registration.ts` / `lib/tournament-api/registration.ts` | 报名规则与接口处理 |
+| `lib/sakura-rating.server.ts` | 向 Sakura Taiko Viewer 读取 rating，只在服务端 |
 | `app/login/page.tsx` / `components/login-page.tsx` | 独立登录页、账号状态、退出及本地演示入口 |
 | `components/player-manager.tsx` | 管理员编辑姓名 / rating、新增同组替补 |
 | `lib/player-management.ts` | 首轮互换、替补、锁定规则与选手输入校验 |
@@ -95,6 +98,10 @@ flowchart LR
 | `POST /api/tournaments/hachicats/20260927/matches/[id]` | 仅管理员；`draft/start/save/finish/bye`，校验 Origin 和单场 matchRevision；整届 revision 保留 CAS 与旧客户端兼容 |
 | `POST /api/tournaments/hachicats/20260927/players` | 仅管理员；编辑资料 / 新增替补 / 首轮换人，校验 Origin 和赛事 revision |
 | `POST /api/tournaments/hachicats/20260927/reset` | 仅管理员；确认文字、revision、完整备份及条件更新 |
+| `GET /api/tournaments/[series]/[edition]/registration` | 公开报名设置；登录后另含本人的报名，不含他人资料 |
+| `POST /api/tournaments/[series]/[edition]/registration` | 需登录；本人 `submit / rating / withdraw`，校验 Origin、报名时间和报名版本 |
+| `GET /api/tournaments/[series]/[edition]/registrations` | 仅管理员；报名设置与全部报名 |
+| `POST /api/tournaments/[series]/[edition]/registrations` | 仅管理员；`settings / review`，校验 Origin 和版本 |
 | `GET /api/auth/login`、`GET /api/auth/callback` | 发起和完成 SSO 登录 |
 | `POST /api/auth/logout` | 清理本站会话，并尝试撤销 SSO token |
 | `POST /api/auth/demo` | 仅演示模式及 loopback 地址允许的本地管理入口 |
@@ -114,6 +121,8 @@ flowchart LR
 | `sessions` | 随机会话 ID、会话数据、`expires` 毫秒时间戳 |
 | `tournament_backups` | 重置前的完整 `revision/body/people`，以及 `createdAt`、`actor` |
 | `tournament_people_backups` | 修改人员名单前的旧名单 |
+| `registration_settings` | 每届赛事的报名开关、截止时间、组别、说明，`version` 用于条件更新 |
+| `registrations` | 主键为赛事 + SSO 用户 ID；`body` 为报名内容、rating 与审核结果，`version` 用于条件更新；撤回即删除 |
 
 `sessions` 不是所有 SSO 用户的注册表。会话读取始终校验过期时间；过期记录在有新登录时清理。
 
@@ -154,6 +163,7 @@ flowchart LR
 | `APP_ORIGIN` | 浏览器访问的完整来源，服务器上为 `https://t.ot.sakura-bot.cn`，结尾不带 `/`；影响写入来源检查、Cookie 的 Secure 属性和回调地址 |
 | `SSO_ISSUER` | `https://sso.ourtaiko.org` |
 | `SSO_CLIENT_ID` / `SSO_CLIENT_SECRET` | 已登记的 HachiCats 客户端；更换密钥后已有登录需要重新登录 |
+| `SAKURA_SERVICE_ID` / `SAKURA_SERVICE_KEY` | 可选，两项齐全才开放「从 Sakura 获取 rating」；由 Sakura 通过安全渠道提供（第 18 节） |
 | `HOST_PORT` | 宿主机回环端口，默认 3000 |
 | `DEMO_MODE` | `compose.yaml` 固定为 `false` |
 | `DATABASE_PATH` | 镜像内固定为 `/data/tournaments.sqlite`；`NODE_ENV=production` 时必须是绝对路径 |
@@ -619,3 +629,49 @@ node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink
 `node tests/obs.test.mjs`（已加入 `npm test`）覆盖公布 / 进行中筛选、机台顺序、输入不变、总分 / 胜曲数、缺失比分与曲名、姓名转义、结束移出和存档空态；`tests/song-boundaries.test.mjs` 包含 OBS 客户端依赖图。执行 typecheck、lint、`npm run build`，再在本地演示服务验证匿名访问、无 / 单 / 多场、3 秒轮换与淡入淡出、比分更新、新增 / 结束场次、断线恢复、未知路径 404、存档不轮询，以及 960px / 375px 下无横向溢出或浏览器错误。使用合成测试对阵，不操作正式赛事。
 
 2026-10-01 本地验证：npm test、typecheck、lint、npm run build 全部通过。生产构建配合独立 SQLite 演示库，通过实际 API 创建、录分、结束测试对阵，浏览器测得轮换间隔约 3000ms 且存在中间透明度；检查了新场次自动出现、单场保持、全场结束后的等待、断线保留画面及恢复、未知地址 404、存档零赛事请求。960×720 与 375×812 下无横向溢出，未捕获浏览器运行错误。尚未在 OBS 桌面客户端实测；以上仅代表本地验证，生产发布须另行确认。本地演示曲库有缺失的上游元数据，已确认会显示编号 / 未知星级及提示。
+
+## 18. 报名
+
+2026-12-31 在本地完成，尚未上线。Sakura 的 rating 接口已上线（Viewer 1.36.2），服务凭据已签发，并在服务器上用一个真实账号核对过数值；报名页本身目前只用模拟接口验证过。
+
+### 使用
+
+入口为 `/<系列>/<日期>/register`，按赛事目录和服务端注册表校验，未知赛事返回 404。首页只给未存档的赛事显示「报名」按钮。已存档赛事一律不接受报名或修改，因此两届旧赛事不受影响；新赛事按 README「新赛事接入」登记、初始化后才能使用。
+
+- **主办方**（该赛事的管理员）在同一页面底部设置开关、截止时间、组别和说明，并审核报名。默认关闭。截止后选手不能再提交、修改、获取 rating 或撤回，主办方仍可审核。
+- **选手**用 OurTaiko 账号登录，每个账号每届只能报名一次。修改报名或重新获取 rating 后，状态回到「待审核」。撤回会删除该份资料。
+- 通过审核**不会**自动写入正式名册，名册仍按第 5 节维护。
+
+### Rating
+
+- 选手和主办方都不能填写 rating；数值只由服务器从 Sakura Taiko Viewer 读取，口径为「A · 完整原始 V2」，约定见 [SAKURA-RATING-API.md](SAKURA-RATING-API.md)。
+- 只查询当前登录并经 SSO 验证的本人，由本人点击并看过说明后触发。返回的 `id` 或 `model` 与预期不符时拒绝采用，保留原有资料。
+- 四位小数的原值保存在报名资料中，页面显示两位。
+- 不核实成绩真实性：以往 rating 也由选手自己填写。`source` 只作标注，`manual` 显示「手动录入成绩」，与同步成绩同样使用；`sync` 也不保证成绩没有在 Viewer 编辑过。
+- 选手第一次使用前，须在 Viewer 关联 OurTaiko 账号、允许读取 rating 并绑定鼓众 ID，页面上有对应链接。
+- `model` 固定为 `v2`（`lib/sakura-rating.server.ts`）。Sakura 更换模型会使用新的值，须先双方确认再改代码。
+- 两个 `SAKURA_*` 变量缺任何一个时，报名照常可用，rating 显示「待获取」。
+
+### 数据边界
+
+报名列表、用户 ID、备注和审核留言只返回给管理员；选手只能读到自己的一份。日志只记录错误类型，不记录用户 ID 或凭据。备份包含报名资料，按私有数据保管。
+
+### 本地模拟与验证
+
+```sh
+node scripts/mock-sakura-rating.mjs
+```
+
+```sh
+DEMO_MODE=true APP_ORIGIN=http://127.0.0.1:5192 DATABASE_PATH=.data/local-demo.sqlite \
+  SAKURA_SERVICE_ID=mock SAKURA_SERVICE_KEY=mock \
+  SAKURA_RATING_MOCK_URL=http://127.0.0.1:5999/ npm run dev -- --hostname 127.0.0.1 --port 5192
+```
+
+登录页选「体验演示管理模式」后打开报名页，同一演示身份可同时扮演选手和主办方。模拟接口依次返回未授权、同步成绩、手动成绩、暂不可用。演示模式只会请求本机的模拟地址，正式模式只会请求 Viewer，`SAKURA_RATING_MOCK_URL` 在正式模式下无效。
+
+`node tests/registration.test.mjs`（已加入 `npm test`）覆盖权限、输入校验、版本冲突、截止与撤回、审核、rating 的来源与各种失败、演示与正式隔离；`tests/storage.test.mjs` 覆盖旧库升级。
+
+### 上线注意
+
+此版本把 `user_version` 从 1 升到 2，更新前必须备份；回滚到旧镜像须同时恢复该备份（第 6 节）。

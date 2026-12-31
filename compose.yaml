@@ -15,6 +15,9 @@ services:
       SSO_ISSUER: ${SSO_ISSUER:?set SSO_ISSUER in .env}
       SSO_CLIENT_ID: ${SSO_CLIENT_ID:?set SSO_CLIENT_ID in .env}
       SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:?set SSO_CLIENT_SECRET in .env}
+      # Optional: without both, sign-up works but ratings stay pending.
+      SAKURA_SERVICE_ID: ${SAKURA_SERVICE_ID:-}
+      SAKURA_SERVICE_KEY: ${SAKURA_SERVICE_KEY:-}
     # SQLite allows one writer on a local disk: do not scale this service or use network storage.
     volumes:
       - data:/data

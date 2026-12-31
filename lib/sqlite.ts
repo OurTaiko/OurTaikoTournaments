@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
-import type { Database, SessionRow, TournamentRow } from './database';
+import type { Database, RegistrationRow, RegistrationSettingsRow, SessionRow, TournamentRow } from './database';
 import { parseTournamentPeople, type TournamentPeople } from './tournament-people';
 import { validateStoredTournament } from './tournament-schema';
 
@@ -28,6 +28,13 @@ const migrations: ((sql: DatabaseSync) => void)[] = [
     for (const table of ['tournaments', 'tournament_backups'])
       if (!sql.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = 'people'`).get())
         sql.exec(`ALTER TABLE ${table} ADD COLUMN people TEXT`);
+  },
+  sql => {
+    sql.exec(`
+      CREATE TABLE registration_settings (tournamentId TEXT PRIMARY KEY NOT NULL, version TEXT NOT NULL, body TEXT NOT NULL);
+      CREATE TABLE registrations (
+        tournamentId TEXT NOT NULL, userId TEXT NOT NULL, version TEXT NOT NULL, body TEXT NOT NULL,
+        createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL, PRIMARY KEY (tournamentId, userId));`);
   },
 ];
 export const schemaVersion = migrations.length;
@@ -123,6 +130,30 @@ export function sqliteDatabase(connect: () => DatabaseSync): Database {
         const state = { ...JSON.parse(current.body), revision: previous + 1, updatedAt: now };
         return replace({ id, revision: previous + 1, body: JSON.stringify(state) }, previous);
       });
+    },
+    async getRegistrationSettings(tournamentId) {
+      return get<RegistrationSettingsRow>('SELECT tournamentId, version, body FROM registration_settings WHERE tournamentId = ?', tournamentId);
+    },
+    async saveRegistrationSettings(row, previous) {
+      return (previous === null
+        ? run('INSERT OR IGNORE INTO registration_settings (tournamentId, version, body) VALUES (?, ?, ?)', row.tournamentId, row.version, row.body)
+        : run('UPDATE registration_settings SET version = ?, body = ? WHERE tournamentId = ? AND version = ?', row.version, row.body, row.tournamentId, previous)) === 1;
+    },
+    async listRegistrations(tournamentId) {
+      return connect().prepare('SELECT * FROM registrations WHERE tournamentId = ? ORDER BY createdAt, userId').all(tournamentId) as RegistrationRow[];
+    },
+    async getRegistration(tournamentId, userId) {
+      return get<RegistrationRow>('SELECT * FROM registrations WHERE tournamentId = ? AND userId = ?', tournamentId, userId);
+    },
+    async saveRegistration(row, previous) {
+      return (previous === null
+        ? run('INSERT OR IGNORE INTO registrations (tournamentId, userId, version, body, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
+          row.tournamentId, row.userId, row.version, row.body, row.createdAt, row.updatedAt)
+        : run('UPDATE registrations SET version = ?, body = ?, updatedAt = ? WHERE tournamentId = ? AND userId = ? AND version = ?',
+          row.version, row.body, row.updatedAt, row.tournamentId, row.userId, previous)) === 1;
+    },
+    async deleteRegistration(tournamentId, userId, previous) {
+      return run('DELETE FROM registrations WHERE tournamentId = ? AND userId = ? AND version = ?', tournamentId, userId, previous) === 1;
     },
     async saveSession(row) {
       // A long-running server has no TTL index: drop expired sessions as new ones arrive.

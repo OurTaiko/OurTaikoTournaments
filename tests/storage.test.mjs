@@ -61,5 +61,17 @@ try {
   old.close();
   assert.equal(await run(`console.log((await db.getTournament('demo')).revision, JSON.stringify(await db.getTournamentPeople('demo')))`, { DATABASE_PATH: dir + '/old.sqlite' }),
     '5 {"organizers":[],"admins":[]}');
+
+  // The live database is at version 1: upgrading adds the registration tables and keeps everything else.
+  const v1 = new DatabaseSync(dir + '/old.sqlite');
+  v1.exec('DROP TABLE registrations; DROP TABLE registration_settings; PRAGMA user_version = 1');
+  v1.close();
+  assert.equal(await run(`const entry = version => ({ tournamentId:'demo', userId:'u', version, body: version, createdAt: version, updatedAt: version });
+    console.log((await db.getTournament('demo')).revision, await db.saveRegistration(entry('a'), null), await db.saveRegistration(entry('b'), null),
+      await db.saveRegistration(entry('b'), 'a'), await db.deleteRegistration('demo','u','a'), JSON.stringify(await db.listRegistrations('demo')))`, { DATABASE_PATH: dir + '/old.sqlite' }),
+    '5 true false true false [{"tournamentId":"demo","userId":"u","version":"b","body":"b","createdAt":"a","updatedAt":"b"}]');
+  const upgraded = new DatabaseSync(dir + '/old.sqlite');
+  assert.equal(upgraded.prepare('PRAGMA user_version').get().user_version, 2);
+  upgraded.close();
   console.log('PASS SQLite restart persistence, schema versioning, cross-process revision CAS, validation, atomic backups, people updates and session expiry.');
 } finally { await rm(dir, { recursive: true, force: true }); }
