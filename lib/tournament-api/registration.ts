@@ -1,7 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import { viewer, type Viewer } from '../auth';
+import { demoViewer, viewer, type Viewer } from '../auth';
 import type { RegistrationRow } from '../database';
 import {
   acceptsRegistrations, closedSettings, codeMatches, registrationAction, registrationAdminAction, reviewRegistration,
@@ -10,6 +10,7 @@ import {
 } from '../registration';
 import { RuleError } from '../rules';
 import { fetchSakuraRating, sakuraRatingAvailable } from '../sakura-rating.server';
+import { nicknamesById } from '../sso-profiles.server';
 import { db, errorResponse, originCheck } from '../store';
 import { requireTournamentAdmin } from '../tournament-access';
 import { tournamentStorageId, type TournamentScope } from '../tournament-scope';
@@ -32,6 +33,17 @@ async function readSettings(id: string) {
 const own = (row: RegistrationRow): OwnRegistration =>
   ({ ...JSON.parse(row.body) as Registration, version: row.version, updatedAt: row.updatedAt });
 
+/** A list without names can still be read and reviewed, so failing to get them does not hide it. */
+async function currentNicknames(userIds: string[]): Promise<Map<string, string>> {
+  try {
+    const names = await nicknamesById(userIds.filter(id => id !== demoViewer.id));
+    return names.set(demoViewer.id, demoViewer.name);
+  } catch (e) {
+    if (e instanceof RuleError) return new Map();
+    throw e;
+  }
+}
+
 async function view(scope: TournamentScope, user: Viewer | null): Promise<RegistrationView> {
   const id = tournamentStorageId(scope);
   const { settings: { code, ...settings } } = await readSettings(id);
@@ -43,8 +55,10 @@ async function view(scope: TournamentScope, user: Viewer | null): Promise<Regist
 async function adminView(scope: TournamentScope): Promise<RegistrationAdminView> {
   const id = tournamentStorageId(scope);
   const [{ settings, version }, rows] = await Promise.all([readSettings(id), db().listRegistrations(id)]);
+  const names = await currentNicknames(rows.map(row => row.userId));
   return { settings, settingsVersion: version,
-    registrations: rows.map(row => ({ ...own(row), userId: row.userId, createdAt: row.createdAt })) };
+    registrations: rows.map(row => ({ ...own(row), userId: row.userId, createdAt: row.createdAt,
+      nickname: names.get(row.userId) ?? null })) };
 }
 /** Wrong codes per account. In memory is enough: one process serves the site, and a restart only forgives. */
 const wrongCodes = new Map<string, number[]>();
@@ -81,7 +95,7 @@ export async function postRegistration(req: Request, scope: TournamentScope) {
     originCheck(req);
     const user = await viewer(req);
     if (!user) throw new RuleError('请先登录。', 401);
-    const action = await readAction(req, registrationAction, '报名内容无效：参赛名需为 1～60 字，备注最多 200 字。');
+    const action = await readAction(req, registrationAction, '报名内容无效：备注最多 200 字。如果页面打开已久，请刷新后重试。');
     const id = tournamentStorageId(scope);
     const { settings } = await readSettings(id);
     if (hasEnded(scope)) throw new RuleError('赛事已结束，不再接受报名。', 409);
@@ -96,7 +110,7 @@ export async function postRegistration(req: Request, scope: TournamentScope) {
       // Only joining needs the code; changing it later never locks out players who already signed up.
       if (action.type === 'submit' && !current) checkCode(settings, action.code, user.id);
       const next = action.type === 'submit'
-        ? submitRegistration(action, user.name, current)
+        ? submitRegistration(action, current)
         : withRating(current!, await fetchSakuraRating(user.demo ? demoSubject : user.id, scope.demo));
       const now = new Date().toISOString();
       const saved = await db().saveRegistration({ tournamentId: id, userId: user.id, version: randomUUID(),

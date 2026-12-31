@@ -81,18 +81,19 @@ function Entry({ entry, busy, send }: { entry: ReviewedRegistration; busy: boole
   const review = (change: Partial<Pick<ReviewedRegistration, "status">>) => void send({
     type: "review", userId: entry.userId, version: entry.version, status: entry.status, reviewNote, ...change,
   });
+  const name = entry.nickname ?? "昵称无法获取";
   return <li className="p-5 bg-card border border-line rounded-[12px] text-[14px] wrap-anywhere mobile:p-4">
     <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0"><b className="text-[16px]">{entry.name}</b>
-        <p className={hint}>账号昵称：{entry.accountName} · 报名于 {formatTime(entry.createdAt)}</p></div>
+      <div className="min-w-0"><b className="text-[16px]">{name}</b>
+        <p className={hint}>账号 ID：{entry.userId} · 报名于 {formatTime(entry.createdAt)}</p></div>
       <StatusTag status={entry.status} />
     </div>
     <p className="mt-2">Rating：<RatingText rating={entry.rating} />{entry.rating && <span className={`${hint} block`}>有效成绩 {entry.rating.sampleCount} 首 · 获取于 {formatTime(entry.rating.fetchedAt)}{entry.rating.scoresUpdatedAt && ` · 成绩更新于 ${formatTime(entry.rating.scoresUpdatedAt)}`}</span>}</p>
     {entry.note && <p className="mt-2 whitespace-pre-line">备注：{entry.note}</p>}
     <label className={`${field} mt-3`}>给选手的留言（选填）<input className={input} maxLength={200} value={reviewNote} disabled={busy} onChange={e => setReviewNote(e.target.value)} /></label>
     <div className="flex flex-wrap gap-3 mt-3">
-      {entry.status !== "approved" && <button className={s.primaryButton} disabled={busy} aria-label={`通过 ${entry.name} 的报名`} onClick={() => review({ status: "approved" })}>通过</button>}
-      {entry.status !== "rejected" && <button className={s.secondaryButton} disabled={busy} aria-label={`不通过 ${entry.name} 的报名`} onClick={() => review({ status: "rejected" })}>不通过</button>}
+      {entry.status !== "approved" && <button className={s.primaryButton} disabled={busy} aria-label={`通过 ${name} 的报名`} onClick={() => review({ status: "approved" })}>通过</button>}
+      {entry.status !== "rejected" && <button className={s.secondaryButton} disabled={busy} aria-label={`不通过 ${name} 的报名`} onClick={() => review({ status: "rejected" })}>不通过</button>}
       {entry.status !== "pending" && <button className={s.textButton} disabled={busy} onClick={() => review({ status: "pending" })}>退回待审核</button>}
       {reviewNote !== entry.reviewNote && <button className={s.textButton} disabled={busy} onClick={() => review({})}>只保存留言</button>}
     </div>

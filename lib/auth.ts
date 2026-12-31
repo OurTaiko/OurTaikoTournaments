@@ -33,6 +33,8 @@ export type Viewer = {
   admin: boolean;
   demo: boolean;
 };
+/** The local demo identity: not an SSO account. */
+export const demoViewer: Viewer = { id: "local-demo", name: "本地演示管理员", username: "demo", admin: true, demo: true };
 const cookieName = "hachicats_session";
 export function cookie(id: string, maxAge = 3600) {
   return `${cookieName}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${runtime.APP_ORIGIN?.startsWith("https:") ? "; Secure" : ""}`;
@@ -171,9 +173,7 @@ export async function viewer(req: Request): Promise<Viewer | null> {
     const s = JSON.parse(row.body) as AuthSession | Attempt;
     if (s.kind === "attempt") return null;
     if (s.kind === "demo") {
-      return demoAllowed(req)
-        ? { id: "local-demo", name: "本地演示管理员", username: "demo", admin: true, demo: true }
-        : null;
+      return demoAllowed(req) ? demoViewer : null;
     }
     const identity = await introspectSession({ SSO_ISSUER: runtime.SSO_ISSUER, SSO_CLIENT_ID: runtime.SSO_CLIENT_ID, SSO_CLIENT_SECRET: runtime.SSO_CLIENT_SECRET }, { subject: s.sub, token: s.token });
     if (!identity) {

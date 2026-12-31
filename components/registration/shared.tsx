@@ -6,6 +6,8 @@ export const field = "grid gap-1.5 text-[13px]";
 export const input = "w-full min-h-11 bg-card border border-line py-2.5 px-3 rounded-[8px] text-[14px] phone:text-[16px]";
 export const hint = "text-[12px] text-muted-foreground leading-[1.7]";
 export const errorBox = "p-3.5 bg-[#fff0ef] text-[#b0352c] rounded-[10px] text-[13px] wrap-anywhere";
+/** Where players change the nickname shown with their entry. */
+export const nicknamePage = "https://sso.ourtaiko.org/profile/";
 /** Pages Viewer keeps for sign-up; each returns there after its own login. */
 export const viewerPages = {
   link: "https://viewer.sakura-bot.cn/account/ourtaiko/link",

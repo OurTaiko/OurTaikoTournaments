@@ -100,7 +100,7 @@ flowchart LR
 | `POST /api/tournaments/hachicats/20260927/reset` | 仅管理员；确认文字、revision、完整备份及条件更新 |
 | `GET /api/tournaments/[series]/[edition]/registration` | 公开报名设置；登录后另含本人的报名，不含他人资料 |
 | `POST /api/tournaments/[series]/[edition]/registration` | 需登录；本人 `submit / rating / withdraw`，校验 Origin、报名时间和报名版本 |
-| `GET /api/tournaments/[series]/[edition]/registrations` | 仅管理员；报名设置与全部报名 |
+| `GET /api/tournaments/[series]/[edition]/registrations` | 仅管理员；报名设置与全部报名，昵称实时取自 SSO |
 | `POST /api/tournaments/[series]/[edition]/registrations` | 仅管理员；`settings / review`，校验 Origin 和版本 |
 | `GET /api/auth/login`、`GET /api/auth/callback` | 发起和完成 SSO 登录 |
 | `POST /api/auth/logout` | 清理本站会话，并尝试撤销 SSO token |
@@ -122,7 +122,7 @@ flowchart LR
 | `tournament_backups` | 重置前的完整 `revision/body/people`，以及 `createdAt`、`actor` |
 | `tournament_people_backups` | 修改人员名单前的旧名单 |
 | `registration_settings` | 每届赛事的报名开关、报名码、截止时间、说明，`version` 用于条件更新 |
-| `registrations` | 主键为赛事 + SSO 用户 ID；`body` 为报名内容、rating 与审核结果，`version` 用于条件更新；撤回即删除 |
+| `registrations` | 主键为赛事 + SSO 用户 ID；`body` 为备注、rating 与审核结果，不含昵称，`version` 用于条件更新；撤回即删除 |
 
 `sessions` 不是所有 SSO 用户的注册表。会话读取始终校验过期时间；过期记录在有新登录时清理。
 
@@ -632,7 +632,7 @@ node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink
 
 ## 18. 报名
 
-2026-12-31 上线（提交 `4fe0063`，数据库 `user_version` 为 2，服务凭据已填入服务器 `.env`）。两届旧赛事均已存档；`hachicats-20270124` 已上线（提交 `424a74d`），报名由主办方开放，见第 19 节。Sakura 的 rating 接口（Viewer 1.36.2）已用一个真实账号在服务器上直接请求核对过数值，网站容器也能用凭据访问；还没有人在正式网站上登录并从报名页获取过 rating，首届新赛事开放前须先走一遍。
+2026-12-31 上线（提交 `4fe0063`，数据库 `user_version` 为 2，服务凭据已填入服务器 `.env`）。两届旧赛事均已存档；`hachicats-20270124` 已上线（提交 `424a74d`），报名由主办方开放，见第 19 节。Sakura 的 rating 接口（Viewer 1.36.2）已用一个真实账号在服务器上直接请求核对过数值，网站容器也能用凭据访问；维护者已用真实账号在正式网站走过登录、报名和获取 rating，确认正常。
 
 ### 使用
 
@@ -640,7 +640,8 @@ node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink
 
 - **主办方**（该赛事的管理员）在同一页面底部设置开关、报名码、截止时间和说明，并审核报名。默认关闭。截止后选手不能再提交、修改、获取 rating 或撤回，主办方仍可审核。
 - **报名码**由主办方设置并在赛事群公布，新报名须填写；不区分大小写和全角 / 半角。留空表示不需要。只有首次提交（包括撤回后重新报名）要填，更换报名码不影响已报名的选手。同一账号 10 分钟内填错 10 次后暂停尝试；计数在内存中，重启清零。报名码只返回给管理员，公开接口只说明是否需要；不要写进报名说明或仓库。
-- **选手**用 OurTaiko 账号登录，每个账号每届只能报名一次。修改报名或重新获取 rating 后，状态回到「待审核」。撤回会删除该份资料。
+- **选手**用 OurTaiko 账号登录，每个账号每届只能报名一次。修改备注或重新获取 rating 后，状态回到「待审核」。撤回会删除该份资料。
+- **昵称**不能填写，也不保存：报名只记录 OurTaiko 账号 ID。选手看到的是当前登录账号的昵称；主办方列表每次读取时用账号 ID 向 SSO 查询（`/internal/v1/users/lookup-by-id`，每次最多 100 个，不缓存，需要应用权限「允许用户资料查询」）。选手在[账号中心](https://sso.ourtaiko.org/profile/)改名后随即更新，不影响审核状态。SSO 查询失败或账号已停用时显示「昵称无法获取」和账号 ID，仍可审核。
 - 通过审核**不会**自动写入正式名册，名册仍按第 5 节维护。
 
 ### Rating
@@ -671,7 +672,7 @@ DEMO_MODE=true APP_ORIGIN=http://127.0.0.1:5192 DATABASE_PATH=.data/local-demo.s
 
 登录页选「体验演示管理模式」后打开报名页，同一演示身份可同时扮演选手和主办方。模拟接口依次返回未授权、同步成绩、手动成绩、暂不可用。演示模式只会请求本机的模拟地址，正式模式只会请求 Viewer，`SAKURA_RATING_MOCK_URL` 在正式模式下无效。
 
-`node tests/registration.test.mjs`（已加入 `npm test`）覆盖权限、输入校验、版本冲突、截止与撤回、审核、rating 的来源与各种失败、演示与正式隔离；`tests/storage.test.mjs` 覆盖旧库升级。
+`node tests/registration.test.mjs`（已加入 `npm test`）覆盖权限、输入校验、版本冲突、截止与撤回、审核、昵称的来源与查询失败、rating 的来源与各种失败、演示与正式隔离；`tests/storage.test.mjs` 覆盖旧库升级。
 
 ### 上线注意
 

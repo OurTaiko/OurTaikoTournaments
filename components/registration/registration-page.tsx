@@ -57,12 +57,12 @@ export default function RegistrationPage({ event }: { event: TournamentEntry }) 
           {!view.accepting && <p className={s.emptyLive} role="status">{view.ended ? "赛事已结束，不再接受报名。" : view.open ? "报名已截止。" : "报名尚未开放。"}</p>}
           {!user && view.accepting && <section className={card}>
             <h2 className={s.sectionTitle}>登录后报名</h2>
-            <p className={s.formHelp}>报名需要 OurTaiko 账号，每个账号在本赛事只能报名一次。{view.codeRequired && "请先准备好主办方在赛事群公布的报名码。"}</p>
+            <p className={s.formHelp}>报名需要 OurTaiko 账号，每个账号在本赛事只能报名一次，参赛昵称就是账号的昵称。{view.codeRequired && "请先准备好主办方在赛事群公布的报名码。"}</p>
             {sessionError && <p className={errorBox} role="alert">{sessionError}</p>}
             <button className={s.primaryButton} onClick={() => login()}>使用 OurTaiko 登录</button>
           </section>}
           {user && (view.accepting || view.mine) && <RegistrationForm key={user.id} path={path} view={view}
-            defaultName={user.name} onChange={next => setLoaded({ userId, view: next })} onStale={() => load()} />}
+            nickname={user.name} onChange={next => setLoaded({ userId, view: next })} onStale={() => load()} />}
         </>}
         {canManage && view && !view.ended && <RegistrationAdmin key={userId} path={path} onSettings={() => load()} />}
         <SiteFooter />

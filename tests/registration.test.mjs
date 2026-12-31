@@ -18,6 +18,7 @@ try {
   await build({ stdin: { contents: `
     export * from './lib/registration';
     export * from './lib/sakura-rating.server';
+    export {nicknamesById} from './lib/sso-profiles.server';
     export {db} from './lib/store';
     export {tournamentState} from './lib/tournament';
     export {makeTournament} from './lib/tournament-seed';
@@ -39,12 +40,23 @@ try {
   const sync = { rating: 87.6543, model, sampleCount: 120, source: 'sync', scoresUpdatedAt: '2026-12-30T12:00:00.000Z' };
   let answer = () => Response.json({ code: 'OK', data: { id: ids.alice, ...sync } });
   let ratingCalls = [];
+  // Nicknames live in SSO only; a missing account is disabled or deleted there.
+  const nicknames = { [ids.alice]: 'alice昵称', [ids.bob]: 'bob昵称', [ids.host]: 'host昵称' };
+  let lookups = [], ssoLookupUp = true;
   globalThis.fetch = async (url, options) => {
     if (new URL(url).pathname === '/internal/v1/web/introspect') {
       const token = JSON.stringify([options.headers, options.body]);
       const name = Object.keys(ids).find(key => token.includes(key));
       assert(name, 'Introspection must carry the session token');
       return Response.json({ user: { id: ids[name], username: name, nickname: name + '昵称', isAdmin: false }, expiresAt: new Date(Date.now() + 60000).toISOString() });
+    }
+    if (new URL(url).pathname === '/internal/v1/users/lookup-by-id') {
+      const { userIds } = JSON.parse(options.body);
+      lookups.push(userIds);
+      assert.equal(options.cache, 'no-store');
+      assert(userIds.length <= 100 && userIds.every(id => /^[0-9a-f]{32}$/.test(id)), 'SSO refuses the whole request otherwise');
+      if (!ssoLookupUp) return new Response('secret-detail', { status: 502 });
+      return Response.json({ users: userIds.filter(id => nicknames[id]).map(id => ({ id, nickname: nicknames[id], avatarUrl: '' })) });
     }
     ratingCalls.push({ url: String(url), headers: options.headers, body: JSON.parse(options.body) });
     return answer();
@@ -59,7 +71,7 @@ try {
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     return { status: response.status, ...await response.json() };
   };
-  const submit = (version, change = {}) => ({ type: 'submit', version, name: '爱丽丝', note: '只给主办方看', ...change });
+  const submit = (version, change = {}) => ({ type: 'submit', version, note: '只给主办方看', ...change });
 
   // Closed by default; only organizers of this event can open it.
   let r = await call(api.own, null);
@@ -78,15 +90,17 @@ try {
   // Submitting: verified account, valid content, one entry per account.
   assert.equal((await call(api.own, null, submit(null))).status, 401);
   assert.equal((await call(api.own, 'alice', submit(null), { Origin: 'https://evil.example' })).status, 403);
-  for (const bad of ['{', submit(null, { name: ' ' }), submit(null, { name: 'x'.repeat(61) }), submit(null, { note: 'x'.repeat(201) })])
+  for (const bad of ['{', submit(null, { note: 'x'.repeat(201) })])
     assert.equal((await call(api.own, 'alice', bad)).status, 400);
-  for (const injected of [{ rating: 99 }, { status: 'approved' }, { userId: ids.bob }, { group: '虎斑' }])
-    assert.equal((await call(api.own, 'alice', submit(null, injected))).status, 400, 'Players cannot enter a rating or review themselves');
+  for (const injected of [{ rating: 99 }, { status: 'approved' }, { userId: ids.bob }, { group: '虎斑' }, { name: '自己填的名字' }, { nickname: '自己填的名字' }])
+    assert.equal((await call(api.own, 'alice', submit(null, injected))).status, 400, 'Players cannot enter a name or rating, or review themselves');
   assert.equal((await call(api.own, 'alice', 'x'.repeat(9000))).status, 413);
   assert.equal((await call(api.own, 'alice', { type: 'rating', version: 'none' })).status, 409, 'A rating needs an entry first');
   assert.equal(ratingCalls.length, 0);
   r = await call(api.own, 'alice', submit(null));
-  assert.deepEqual([r.status, r.mine.status, r.mine.rating, r.mine.accountName], [200, 'pending', null, 'alice昵称']);
+  assert.deepEqual([r.status, r.mine.status, r.mine.rating], [200, 'pending', null]);
+  assert.deepEqual(JSON.parse((await db.getRegistration('demo', ids.alice)).body),
+    { note: '只给主办方看', rating: null, status: 'pending', reviewNote: '' }, 'No name is stored, only the account ID as the key');
   assert.equal((await call(api.own, 'alice', submit(null))).status, 409);
   assert.equal((await db.listRegistrations('demo')).length, 1);
 
@@ -104,7 +118,7 @@ try {
   assert.equal((await call(api.all, null)).status, 401);
   assert.equal((await call(api.all, 'alice')).status, 403);
   const publicEvent = await (await api.tournament(new Request(origin + '/api/tournaments/hachicats/20260927'), params)).text();
-  for (const secret of ['爱丽丝', ids.alice, '只给主办方看']) assert(!publicEvent.includes(secret));
+  for (const secret of ['alice昵称', ids.alice, '只给主办方看']) assert(!publicEvent.includes(secret));
 
   // Review, and a player change that sends the entry back to pending.
   const review = (version, change = {}) => ({ type: 'review', userId: ids.alice, version, status: 'approved', reviewNote: '欢迎', ...change });
@@ -115,8 +129,32 @@ try {
   assert.equal((await call(api.all, 'host', review(mine.version))).status, 409, 'A review of an outdated entry is refused');
   mine = (await call(api.own, 'alice')).mine;
   assert.deepEqual([mine.status, mine.reviewNote], ['approved', '欢迎']);
-  mine = (await call(api.own, 'alice', submit(mine.version, { name: '爱丽丝二号' }))).mine;
-  assert.deepEqual([mine.status, mine.name, mine.reviewNote, mine.rating.value], ['pending', '爱丽丝二号', '', 87.6543]);
+
+  // Names are read from SSO each time: a rename shows at once and leaves the approval alone.
+  assert.equal(r.registrations[0].nickname, 'alice昵称');
+  nicknames[ids.alice] = '爱丽丝改名';
+  r = await call(api.all, 'host');
+  assert.deepEqual([r.registrations[0].nickname, r.registrations[0].status], ['爱丽丝改名', 'approved']);
+  // Without a name the list stays usable, whether SSO is down or the account is gone.
+  ssoLookupUp = false;
+  r = await call(api.all, 'host', review(mine.version));
+  assert.deepEqual([r.status, r.registrations[0].nickname, r.registrations[0].userId], [200, null, ids.alice]);
+  assert(!JSON.stringify(r).includes('secret-detail'));
+  ssoLookupUp = true;
+  delete nicknames[ids.alice];
+  assert.equal((await call(api.all, 'host')).registrations[0].nickname, null);
+  nicknames[ids.alice] = 'alice昵称';
+  // SSO answers for at most 100 accounts at a time.
+  const many = Array.from({ length: 230 }, (_, i) => i.toString(16).padStart(32, '0'));
+  for (const id of many) nicknames[id] = '选手' + id;
+  lookups = [];
+  assert.equal((await api.nicknamesById(many)).size, 230);
+  assert.deepEqual(lookups.map(batch => batch.length), [100, 100, 30]);
+  assert.equal((await api.nicknamesById([])).size, 0);
+  assert.equal(lookups.length, 3, 'An empty list asks nothing');
+
+  mine = (await call(api.own, 'alice', submit(r.registrations[0].version, { note: '改过的备注' }))).mine;
+  assert.deepEqual([mine.status, mine.note, mine.reviewNote, mine.rating.value], ['pending', '改过的备注', '', 87.6543]);
 
   // Hand-entered scores count like synced ones; a new rating needs a new review.
   const manual = () => Response.json({ code: 'OK', data: { id: ids.alice, ...sync, source: 'manual' } });
@@ -149,9 +187,9 @@ try {
   for (const secret of ['svc-key', 'secret-detail', ids.alice]) assert(!logs.join('\n').includes(secret));
 
   // The entry changed while Viewer was answering: the newer content wins.
-  answer = async () => { mine = (await call(api.own, 'alice', submit(mine.version, { name: '新名字' }))).mine; return manual(); };
+  answer = async () => { mine = (await call(api.own, 'alice', submit(mine.version, { note: '新备注' }))).mine; return manual(); };
   assert.equal((await call(api.own, 'alice', { type: 'rating', version: mine.version })).status, 409);
-  assert.equal((await call(api.own, 'alice')).mine.name, '新名字');
+  assert.equal((await call(api.own, 'alice')).mine.note, '新备注');
 
   // After the deadline players are locked out; organizers still review.
   r = await call(api.all, 'host', settings(settingsVersion, { closesAt: '2020-01-01T00:00:00.000Z' }));
@@ -180,7 +218,7 @@ try {
     assert.equal(r.codeRequired, true);
     assert(!JSON.stringify(r).includes('Neko-2027'), 'Players must not be able to read the code');
   }
-  assert.equal((await call(api.own, 'alice', submit(r.mine.version, { name: '已报名' }))).status, 200, 'Existing entries never need the code');
+  assert.equal((await call(api.own, 'alice', submit(r.mine.version, { note: '已报名' }))).status, 200, 'Existing entries never need the code');
   assert.equal((await call(api.own, 'bob', submit(null))).status, 403);
   assert.equal((await call(api.own, 'bob', submit(null, { code: 'neko-2026' }))).status, 403);
   assert.equal(await db.getRegistration('demo', ids.bob), null);
@@ -199,7 +237,8 @@ try {
   await call(api.all, 'host', settings(settingsVersion));
 
   // The demo identity is not a real account, so the mock gets a placeholder.
-  r = await call(api.own, 'demo-session', submit(null, { name: '演示' }));
+  r = await call(api.own, 'demo-session', submit(null));
+  assert.equal((await call(api.all, 'host')).registrations.find(entry => entry.userId === 'local-demo').nickname, '本地演示管理员');
   ratingCalls = []; answer = () => Response.json({ code: 'OK', data: { ...good, id: '0'.repeat(32) } });
   assert.equal((await call(api.own, 'demo-session', { type: 'rating', version: r.mine.version })).status, 200);
   assert.deepEqual(ratingCalls[0].body, { id: '0'.repeat(32) });
@@ -226,7 +265,7 @@ try {
   assert.equal((await call(api.own, 'alice', submit(null))).status, 409);
   assert.equal((await call(api.all, 'host', settings('v'))).status, 409);
   assert.deepEqual((await call(api.all, 'host')).registrations, []);
-  console.log('PASS registration access, validation, review and version conflicts, sign-up code, deadline and withdrawal; ratings come only from Viewer for the verified account, with demo and production kept apart.');
+  console.log('PASS registration access, validation, review and version conflicts, sign-up code, deadline and withdrawal; nicknames come only from SSO and ratings only from Viewer for the verified account, with demo and production kept apart.');
 } finally {
   globalThis.fetch = originalFetch; console.error = originalError;
   await rm(dir, { recursive: true, force: true });

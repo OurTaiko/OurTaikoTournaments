@@ -21,20 +21,23 @@ export type SakuraRating = {
   scoresUpdatedAt: string | null;
   fetchedAt: string;
 };
+/** Stored per account ID. Names are never stored: they are read from OurTaiko SSO when shown. */
 export type Registration = {
-  name: string;
   rating: SakuraRating | null;
   /** For organizers only. */
   note: string;
-  /** SSO nickname when last submitted. */
-  accountName: string;
   status: RegistrationStatus;
   /** Shown to the player. */
   reviewNote: string;
 };
 /** What a player sees of their own entry, and what organizers see of each entry. */
 export type OwnRegistration = Registration & { version: string; updatedAt: string };
-export type ReviewedRegistration = OwnRegistration & { userId: string; createdAt: string };
+export type ReviewedRegistration = OwnRegistration & {
+  userId: string;
+  createdAt: string;
+  /** Current SSO nickname; null when SSO cannot be reached or no longer knows the account. */
+  nickname: string | null;
+};
 export type RegistrationView = Omit<RegistrationSettings, 'code'> & {
   codeRequired: boolean;
   /** Finished events never accept entries, whatever the settings say. */
@@ -56,7 +59,7 @@ const text = (max: number) => z.string().trim().max(max);
 const version = z.string().min(1).max(64);
 
 export const registrationAction = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('submit'), version: version.nullable(), name: text(60).min(1), note: text(200), code: text(40).optional() }).strict(),
+  z.object({ type: z.literal('submit'), version: version.nullable(), note: text(200), code: text(40).optional() }).strict(),
   z.object({ type: z.literal('rating'), version }).strict(),
   z.object({ type: z.literal('withdraw'), version }).strict(),
 ]);
@@ -81,10 +84,8 @@ export function codeMatches(settings: RegistrationSettings, code = '') {
 }
 
 /** Any change by the player needs a new review: what was approved is no longer what is entered. */
-export function submitRegistration(input: Submission, accountName: string, current: Registration | null): Registration {
-  return { name: input.name, note: input.note, accountName,
-    rating: current?.rating ?? null,
-    status: 'pending', reviewNote: '' };
+export function submitRegistration(input: Submission, current: Registration | null): Registration {
+  return { note: input.note, rating: current?.rating ?? null, status: 'pending', reviewNote: '' };
 }
 
 export function withRating(current: Registration, rating: SakuraRating): Registration {
