@@ -10,7 +10,9 @@ const path = dir + '/db/test.sqlite';
 try {
   await build({ entryPoints: ['scripts/manage.ts'], bundle: true, platform: 'node', format: 'esm', outfile: dir + '/manage.mjs' });
   await build({ entryPoints: ['lib/demo-song-library.ts'], bundle: true, platform: 'node', format: 'esm', outfile: dir + '/library.mjs' });
+  await build({ stdin: { contents: `export * from './lib/tournaments'; export * from './lib/tournament-scope'`, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', outfile: dir + '/events.mjs' });
   const { demoSongLibrary } = await import(dir + '/library.mjs');
+  const { isRegistrationOnly, tournaments } = await import(dir + '/events.mjs');
   const manage = (args, input) => {
     const p = spawnSync(process.execPath, [dir + '/manage.mjs', ...args], { env: { ...process.env, DATABASE_PATH: path }, encoding: 'utf8', input });
     return { ok: p.status === 0, text: p.stdout + p.stderr };
@@ -37,6 +39,16 @@ try {
   for (const { text } of [conflict, invalid, manage(['status'])]) assert(!/98765\d/.test(text), 'Private songs must never be printed');
   const people = manage(['people', id, '-'], '{"organizers":["private-host"],"admins":[]}');
   assert.equal(people.ok, false, 'Archived events keep static organizer names'); assert(!people.text.includes('private-host'));
+
+  // An event that only takes sign-ups gets organizers, but no song library.
+  const next = tournaments.find(event => isRegistrationOnly(event.id)).id;
+  assert.match(manage(['init', next]).text, /created at revision 0/);
+  assert.equal(manage(['library', next, file]).ok, false);
+  const hosts = '{"organizers":["private-host"],"admins":[]}';
+  assert.match(manage(['people', next, '-'], hosts).text, /Dry run/);
+  const saved = manage(['people', next, '-', '--apply', '--revision', '0'], hosts);
+  assert.equal(saved.ok, true, saved.text); assert(!saved.text.includes('private-host'));
+  assert.match(manage(['status']).text, new RegExp(`${next}: live, revision 1, 0 matches, library MISSING, 1 organizers`));
 
   const sql = new DatabaseSync(path);
   sql.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run('session', 'PRIVATE-TOKEN', Date.now() + 60000);

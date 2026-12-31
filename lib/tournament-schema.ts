@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { StoredTournament } from './tournament';
 import type { CenturyLink } from './centurylink';
+import type { RegistrationOnly } from './registration-only';
 
 const revision = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const group = z.enum(['siamese', 'tabby', 'ragdoll']);
@@ -36,6 +37,10 @@ const clStateSchema = z.object({
   }).strict()),
 }).strict();
 
+const registrationOnlySchema = z.object({
+  format: z.literal('registration'), revision, updatedAt: z.string(), matches: z.tuple([]),
+}).strict();
+
 const insist = (ok: unknown) => { if (!ok) throw new Error('Invalid tournament storage structure'); };
 
 export function validateCenturyLink(value: unknown, expectedRevision: number): CenturyLink {
@@ -55,10 +60,15 @@ export function validateCenturyLink(value: unknown, expectedRevision: number): C
   }
   return value as CenturyLink;
 }
-const isCenturyLink = (value: unknown) => !!value && typeof value === 'object' && (value as { format?: unknown }).format === 'centurylink';
+const formatOf = (value: unknown) => value && typeof value === 'object' ? (value as { format?: unknown }).format : undefined;
 
-export function validateStoredTournament(value: unknown, expectedRevision: number): StoredTournament | CenturyLink {
-  if (isCenturyLink(value)) return validateCenturyLink(value, expectedRevision);
+export function validateStoredTournament(value: unknown, expectedRevision: number): StoredTournament | CenturyLink | RegistrationOnly {
+  if (formatOf(value) === 'centurylink') return validateCenturyLink(value, expectedRevision);
+  if (formatOf(value) === 'registration') {
+    const result = registrationOnlySchema.safeParse(value);
+    insist(result.success && result.data.revision === expectedRevision);
+    return value as RegistrationOnly;
+  }
   const result = stateSchema.safeParse(value);
   if (!result.success) throw new Error('Invalid tournament storage structure');
   const state = result.data;

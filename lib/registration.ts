@@ -9,6 +9,8 @@ export type RegistrationSettings = {
   /** Empty when the event has no groups to choose from. */
   groups: string[];
   notice: string;
+  /** Shared privately with players and required for a new entry; empty when anyone may sign up. Organizers only. */
+  code: string;
 };
 export type RegistrationStatus = 'pending' | 'approved' | 'rejected';
 /** Read from Sakura Taiko Viewer by the server ("A · 完整原始 V2"); players cannot enter one. */
@@ -37,7 +39,8 @@ export type Registration = {
 /** What a player sees of their own entry, and what organizers see of each entry. */
 export type OwnRegistration = Registration & { version: string; updatedAt: string };
 export type ReviewedRegistration = OwnRegistration & { userId: string; createdAt: string };
-export type RegistrationView = RegistrationSettings & {
+export type RegistrationView = Omit<RegistrationSettings, 'code'> & {
+  codeRequired: boolean;
   /** Finished events never accept entries, whatever the settings say. */
   ended: boolean;
   accepting: boolean;
@@ -51,14 +54,14 @@ export type RegistrationAdminView = {
   registrations: ReviewedRegistration[];
 };
 
-export const closedSettings: RegistrationSettings = { open: false, closesAt: null, groups: [], notice: '' };
+export const closedSettings: RegistrationSettings = { open: false, closesAt: null, groups: [], notice: '', code: '' };
 
 const text = (max: number) => z.string().trim().max(max);
 const version = z.string().min(1).max(64);
 
 export const registrationAction = z.discriminatedUnion('type', [
   z.object({ type: z.literal('submit'), version: version.nullable(), name: text(60).min(1),
-    group: text(20).min(1).nullable(), note: text(200) }).strict(),
+    group: text(20).min(1).nullable(), note: text(200), code: text(40).optional() }).strict(),
   z.object({ type: z.literal('rating'), version }).strict(),
   z.object({ type: z.literal('withdraw'), version }).strict(),
 ]);
@@ -66,7 +69,7 @@ export const registrationAdminAction = z.discriminatedUnion('type', [
   z.object({ type: z.literal('settings'), version: version.nullable(), open: z.boolean(),
     closesAt: z.string().datetime().nullable(),
     groups: z.array(text(20).min(1)).max(12).refine(groups => new Set(groups).size === groups.length),
-    notice: text(500) }).strict(),
+    notice: text(500), code: text(40).refine(code => !code || code.length >= 4) }).strict(),
   z.object({ type: z.literal('review'), userId: z.string().min(1).max(64), version,
     status: z.enum(['pending', 'approved', 'rejected']), reviewNote: text(200) }).strict(),
 ]);
@@ -75,6 +78,12 @@ type Review = Extract<z.infer<typeof registrationAdminAction>, { type: 'review' 
 
 export function acceptsRegistrations(settings: RegistrationSettings, now: number) {
   return settings.open && (!settings.closesAt || now < Date.parse(settings.closesAt));
+}
+
+/** Typed from a chat message, often on a phone: letter case and full-width characters do not matter. */
+const plainCode = (code: string) => code.normalize('NFKC').trim().toUpperCase();
+export function codeMatches(settings: RegistrationSettings, code = '') {
+  return !settings.code || plainCode(code) === plainCode(settings.code);
 }
 
 /** Any change by the player needs a new review: what was approved is no longer what is entered. */

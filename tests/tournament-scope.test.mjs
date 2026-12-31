@@ -15,7 +15,7 @@ let sql;
 try {
   await build({ stdin: { contents: `
     export * from './lib/store';
-    export {tournamentApiPath, tournamentId} from './lib/tournaments';
+    export {tournamentApiPath, tournamentId, tournaments} from './lib/tournaments';
     export * from './lib/tournament-scope';
     export * from './lib/tournament-access';
     export * from './lib/tournament-seed';
@@ -28,6 +28,9 @@ try {
     export {GET as match, POST as score} from './app/api/tournaments/[series]/[edition]/matches/[id]/route';
     export {POST as players} from './app/api/tournaments/[series]/[edition]/players/route';
     export {POST as reset} from './app/api/tournaments/[series]/[edition]/reset/route';
+    export {GET as registration} from './app/api/tournaments/[series]/[edition]/registration/route';
+    export {GET as organizers} from './app/api/tournaments/[series]/[edition]/organizers/route';
+    export {makeRegistrationOnly} from './lib/registration-only';
     export {GET as legacyState} from './app/api/tournament/route';
     export {GET as legacySongs} from './app/api/songs/route';
     export {GET as legacyMatch, POST as legacyScore} from './app/api/matches/[id]/route';
@@ -83,7 +86,7 @@ try {
   assert.equal(api.tournamentStorageId(api.resolveTournamentScope(publicId, true)), 'demo');
   assert.equal(api.tournamentApiPath(publicId), '/api/tournaments/hachicats/20260927');
   const listing = await api.directory().json();
-  assert.deepEqual(listing.tournaments.map(t => t.id), [publicId, 'centurylink-20261227']);
+  assert.deepEqual(listing.tournaments.map(t => t.id), api.tournaments.map(t => t.id));
   assert(!JSON.stringify(listing).includes('storageId'));
 
   const publicState = await api.state(request(), context());
@@ -128,6 +131,26 @@ try {
     assert.equal(storageCalls,0,'Unknown IDs must fail before reading or creating any record, even with a valid admin cookie');
     assert.equal(networkCalls,initialNetworkCalls);
   } finally { for (const name of methods) db[name] = originals[name]; }
+
+  // An event without a format takes sign-ups, but nothing may treat it as another event's bracket.
+  const upcoming = api.tournaments.find(entry => api.isRegistrationOnly(entry.id));
+  const upcomingContext = context(upcoming.seriesSlug, hidden.id, upcoming.edition);
+  assert.equal((await api.organizers(request(), upcomingContext)).status, 404, 'Not provisioned yet');
+  await db.createTournament({ id: upcoming.id, revision: 0, body: JSON.stringify(api.makeRegistrationOnly()) }, { organizers: ['next-host'], admins: [] });
+  for (const invalid of [{ ...api.makeRegistrationOnly(), revision: 1 }, { ...api.makeRegistrationOnly(), matches: [{}] }])
+    await assert.rejects(db.createTournament({ id: 'invalid', revision: 0, body: JSON.stringify(invalid) }));
+  const upcomingRow = await snapshot(upcoming.id);
+  for (const [handler, body] of [[api.state], [api.songs], [api.match], [api.score,{}], [api.players,{}], [api.reset,{revision:0,confirmation:'重置第一届八猫杯'}]])
+    assert.equal((await handler(request('', body), upcomingContext)).status, 404);
+  assert.deepEqual(await snapshot(upcoming.id), upcomingRow);
+  assert.deepEqual(await (await api.registration(request('', undefined, false), upcomingContext)).json(),
+    { open: false, closesAt: null, groups: [], notice: '', codeRequired: false, ended: false, accepting: false, ratingAvailable: false, mine: null });
+  for (const [name, allowed] of [['next-host', true], ['grace0512', false]])
+    assert.equal(await api.canManageTournament(api.resolveTournamentScope(upcoming.id, false), { id: 'x', username: name, admin: false, demo: false }), allowed);
+  assert(await db.updateTournamentPeople(upcoming.id, { organizers: ['other-host'], admins: [] }, 0), 'Organizers can be changed before the format is decided');
+  assert.equal((await snapshot(upcoming.id)).revision, 1);
+  assert.equal((await db.getTournament(publicId)).body, row.body);
+  console.log('PASS an event without a format accepts sign-ups and organizers only.');
 
   assert.equal((await api.match(request('',undefined,false),context())).status,401);
   assert.equal((await api.score(request('',{},false),context())).status,401);

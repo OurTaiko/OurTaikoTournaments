@@ -24,7 +24,7 @@ OBS 对阵控件位于 `/<系列>/<日期>/obs`，例如 `/centurylink/20261227/
 | 页面、对阵图、管理表单 | `app/page.tsx`（目录）、`app/hachicats/20260927/page.tsx`（八猫杯存档）、`app/centurylink/20261227/page.tsx`（世纪汇存档）、`components/` |
 | 赛果存档 | `data/archive/hachicats-20260927.json`、`data/archive/centurylink-20261227.json`，由 `scripts/archive-tournament.mjs` 从公开接口生成 |
 | 后端 HTTP 接口 | `app/api/tournaments/[series]/[edition]/**/route.ts`、`lib/tournament-api/`（世纪汇在 `centurylink.ts`） |
-| 赛事 ID 与后端作用域 | `lib/tournament-scope.ts`（八猫杯 → `hachicats-20260927` / `demo`；世纪汇 → `centurylink-20261227` / `demo-centurylink`） |
+| 赛事 ID 与后端作用域 | `lib/tournament-scope.ts`（八猫杯 → `hachicats-20260927` / `demo`；世纪汇 → `centurylink-20261227` / `demo-centurylink`；八猫杯 2027 冬季赛 → `hachicats-20270124` / `demo-hachicats-20270124`） |
 | 世纪汇赛制与规则 | `lib/centurylink.ts`（对阵表、公开过滤）、`lib/centurylink-rules.ts`（服务端校验）、`lib/centurylink.server.ts`（读写与曲库） |
 | 比赛规则、晋级与持久化 | `lib/rules.ts`、`lib/tournament.ts`、`lib/store.ts` |
 | 选手姓名、初始出场序号、rating | SQLite `tournaments.body`（整届状态） |
@@ -89,6 +89,8 @@ docker compose up -d --build --wait
 前端通过 `useTournamentAccess(tournamentId)` 获取赛事权限；服务端每次管理请求调用 `requireTournamentAdmin`。原 HachiCats Application 的 isAdmin 作为网站管理员角色，覆盖所有已登记赛事；每场赛事再与其主办方、额外管理员名单取并集。可以将客户端显示名改为 OurTaikoTournament，ID、Secret 和 callback 无需改变。
 
 八猫杯公共 ID 为 `hachicats-20260927`，新 API 前缀为 `/api/tournaments/hachicats/20260927`，后缀有 `/matches/[id]`、`/players`、`/songs`、`/reset`、`/access`。`lib/tournament-scope.ts` 使用 `hachicats-20260927` 数据和曲库（演示为 `demo`），不会复制、重置或重写赛事。旧 `/api/tournament`、`/api/matches`、`/api/players` 和 `/api/songs` 保留为八猫杯兼容入口，共用同一组处理器和 revision 校验。
+
+**赛制未定、先开放报名的赛事：** 在 `lib/tournament-scope.ts` 把 `format` 设为 `registration-only`，页面使用 `components/registration/upcoming-event.tsx`。上线后用 `init` 创建记录、`people` 配置主办方，不需要曲库。对阵、曲库、选手、重置接口和 OBS 控件一律返回 404，不会套用其他赛事的规则。`hachicats-20270124`（“八猫杯”2027·冬季赛）目前属于这种情况。赛事 ID 会成为数据库键，上线后不能再改。赛制完成后把已有记录换成正式赛制的命令还没有实现。
 
 添加下一场赛事需要在服务端注册独立数据键、规则格式，并用维护命令 `init`、`library`、`people` 显式创建赛事、导入曲库和配置 `organizers` / `admins`；仅添加目录卡片不会启用后端。未注册 ID（包括旧存储键 `edition-1` / `demo`）一律返回 404，不会初始化数据。目前接入两种赛制：八猫杯单败（`hachicats-single-elimination`）和世纪汇双败（`centurylink-double-elimination`）；各 API 处理器按 `isCenturyLinkScope` 分派。尚无通用建赛或赛事人员编辑后台。
 

@@ -6,7 +6,7 @@ import SiteBrand from "@/components/site-brand";
 import SiteFooter from "@/components/site-footer";
 import * as s from "@/components/styles";
 import { cn } from "@/lib/utils";
-import { HACHICATS_TOURNAMENT_ID, tournaments } from "@/lib/tournaments";
+import { tournaments } from "@/lib/tournaments";
 
 export default function TournamentDirectory() {
   return <>
@@ -44,7 +44,7 @@ export default function TournamentDirectory() {
             {tournaments.map((event, index) => <article className="flex flex-col min-w-0 overflow-hidden rounded-[15px] border border-line bg-card shadow-[0_4px_0_#e7dfd4]" key={event.id}>
               <div className={cn("flex items-center justify-between gap-5 px-7 py-6 border-b border-line", event.archived ? "bg-soft-purple" : "bg-soft-blue")}>
                 <div><p className="text-[11px] tracking-[0.16em] text-muted-foreground">{String(index + 1).padStart(2, "0")} / {event.series.toUpperCase()}</p><p className="text-[14px] mt-1 font-semibold">{event.archived ? "鼓声未远，精彩留存" : "下一场对决，等你到场"}</p></div>
-                {event.id === HACHICATS_TOURNAMENT_ID ? <Cat size={42} strokeWidth={1.5} className="text-ink" aria-hidden="true" /> : <Drum size={42} strokeWidth={1.5} className="text-taiko-blue" aria-hidden="true" />}
+                {event.seriesSlug === "hachicats" ? <Cat size={42} strokeWidth={1.5} className="text-ink" aria-hidden="true" /> : <Drum size={42} strokeWidth={1.5} className="text-taiko-blue" aria-hidden="true" />}
               </div>
               <div className="flex flex-1 flex-col p-7 mobile:p-6">
                 <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">{event.archived ? <Trophy size={14} /> : <CalendarDays size={14} />}{event.archived ? "赛果存档" : "赛事赛程"}</div>

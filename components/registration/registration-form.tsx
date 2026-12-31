@@ -10,6 +10,8 @@ export default function RegistrationForm({ path, view, defaultName, onChange, on
   onChange: (view: RegistrationView) => void; onStale: () => Promise<void>;
 }) {
   const { mine, groups, accepting } = view;
+  const needsCode = view.codeRequired && !mine;
+  const [code, setCode] = useState("");
   const [draft, setDraft] = useState<{ name: string; group: string; note: string } | null>(null);
   const [asking, setAsking] = useState<"rating" | "withdraw" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,16 +22,17 @@ export default function RegistrationForm({ path, view, defaultName, onChange, on
     setBusy(true); setError("");
     try {
       onChange(await request<RegistrationView>(path + "/registration", { version: mine?.version ?? null, ...action }));
-      setDraft(null); setAsking(null);
+      setDraft(null); setAsking(null); setCode("");
     } catch (cause) { setError(messageOf(cause)); await onStale(); }
     finally { setBusy(false); }
   }
 
   if (editing) return <form className={`${card} grid gap-4`} onSubmit={event => {
     event.preventDefault();
-    void send({ type: "submit", name: editing.name, group: groups.length ? editing.group : null, note: editing.note });
+    void send({ type: "submit", name: editing.name, group: groups.length ? editing.group : null, note: editing.note, ...(needsCode && { code }) });
   }}>
     <h2 className={s.sectionTitle}>{mine ? "修改报名" : "填写报名"}</h2>
+    {needsCode && <label className={field}>报名码（由主办方在赛事群公布）<input className={input} required maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} value={code} disabled={busy} onChange={e => setCode(e.target.value)} /></label>}
     <label className={field}>参赛名<input className={input} required maxLength={60} value={editing.name} disabled={busy} onChange={e => setDraft({ ...editing, name: e.target.value })} /></label>
     {groups.length > 0 && <fieldset className="grid gap-2 border-0 p-0 m-0 min-w-0" disabled={busy}>
       <legend className="text-[13px] mb-1.5 p-0">参赛组别</legend>
@@ -71,7 +74,7 @@ export default function RegistrationForm({ path, view, defaultName, onChange, on
         <button className={s.secondaryButton} disabled={busy} onClick={() => setAsking(null)}>取消</button>
       </div>
     </div> : asking === "withdraw" ? <div className="mt-5 p-4 rounded-[10px] bg-accent text-[13px] leading-[1.8]">
-      <p>撤回会删除这份报名资料。截止前可以重新报名。</p>
+      <p>撤回会删除这份报名资料。截止前可以重新报名{view.codeRequired && "，需要再次填写报名码"}。</p>
       <div className="flex flex-wrap gap-3 mt-3">
         <button className={s.primaryButton} disabled={busy} onClick={() => void send({ type: "withdraw" })}>{busy ? "正在撤回…" : "确认撤回"}</button>
         <button className={s.secondaryButton} disabled={busy} onClick={() => setAsking(null)}>取消</button>

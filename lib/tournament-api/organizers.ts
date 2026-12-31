@@ -12,6 +12,8 @@ const archivedNames = new Map([hachicats20260927, centurylink20261227].map(archi
 /** Live events resolve the configured usernames through SSO on every request. */
 export async function liveOrganizerNames(scope: TournamentScope) {
   const people = await db().getTournamentPeople(tournamentStorageId(scope));
+  // Demo events are created on first use, so there may be nobody to name yet.
+  if (!people && scope.demo) return [];
   if (!people) throw new RuleError('赛事不存在。', 404);
   return organizerNicknames(people.organizers);
 }

@@ -53,7 +53,10 @@ function joinCenturyLink(meta: TournamentDocument, participants: ParticipantDocu
 
 export function splitTournament(row: TournamentRow) {
   const parsed = validateStoredTournament(JSON.parse(row.body), row.revision);
-  if ('format' in parsed) return splitCenturyLink(row, parsed);
+  if ('format' in parsed) {
+    if (parsed.format === 'registration') throw new Error(`${row.id}: never stored in Atlas`);
+    return splitCenturyLink(row, parsed);
+  }
   const state = parsed;
   const groups = Object.keys(state.rosters);
   const participants: ParticipantDocument[] = Object.entries(state.rosters).flatMap(([groupId, players]) =>

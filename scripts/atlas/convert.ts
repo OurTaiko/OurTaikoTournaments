@@ -5,7 +5,7 @@ import { parseCenturyLinkSongLibrary } from '../../lib/centurylink-song-library'
 import { parseSongLibrary } from '../../lib/song-library';
 import { sqliteDatabase } from '../../lib/sqlite';
 import { parseTournamentPeople, type TournamentPeople } from '../../lib/tournament-people';
-import { tournaments } from '../../lib/tournaments';
+import { CENTURYLINK_TOURNAMENT_ID, HACHICATS_TOURNAMENT_ID } from '../../lib/tournaments';
 import { joinTournament, type MatchDocument, type ParticipantDocument, type TournamentDocument } from './documents';
 
 type Doc = Record<string, unknown> & { _id: string };
@@ -15,12 +15,15 @@ type Backup = { id: string; tournamentId: string; revision: number; body: string
 const iso = (value: unknown) => value instanceof Date ? value.toISOString() : value as string;
 const people = (doc: Doc): TournamentPeople => parseTournamentPeople({ organizers: doc.organizers ?? [], admins: doc.admins ?? [] });
 
+/** The only events Atlas ever held; later ones start in SQLite. */
+const atlasEvents: readonly string[] = [HACHICATS_TOURNAMENT_ID, CENTURYLINK_TOURNAMENT_ID];
+
 /** Registered events only. Anything skipped stays in the dump and is counted in the report. */
 export function convertAtlas(dump: AtlasDump) {
   if (dump?.format !== 'atlas-dump-v1' || !dump.collections) throw new Error('Not an Atlas dump');
   const rows = (name: string) => dump.collections[name] ?? [];
-  const registered = (id: unknown) => tournaments.some(entry => entry.id === id);
-  const events = tournaments.map(({ id }) => {
+  const registered = (id: unknown) => atlasEvents.some(event => event === id);
+  const events = atlasEvents.map(id => {
     const meta = rows('tournaments').find(doc => doc._id === id);
     if (!meta) throw new Error(`${id}: missing from the dump`);
     if (meta.schemaVersion !== 3 || 'body' in meta) throw new Error(`${id}: expected schemaVersion 3`);
@@ -29,7 +32,7 @@ export function convertAtlas(dump: AtlasDump) {
       rows('matches').filter(doc => doc.tournamentId === id) as unknown as MatchDocument[]);
     return { row, people: people(meta) };
   });
-  const libraries = tournaments.map(({ id }): StoredSongLibrary => {
+  const libraries = atlasEvents.map((id): StoredSongLibrary => {
     const doc = rows('song_libraries').find(entry => entry._id === id);
     if (!doc) throw new Error(`${id}: song library missing from the dump`);
     const { _id, ...fields } = doc;

@@ -8,11 +8,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { makeCenturyLink } from '../lib/centurylink';
 import { parseCenturyLinkSongLibrary } from '../lib/centurylink-song-library';
 import { databasePath } from '../lib/runtime';
+import { makeRegistrationOnly } from '../lib/registration-only';
 import { parseSongLibrary } from '../lib/song-library';
 import { openDatabase, sqliteDatabase } from '../lib/sqlite';
 import { tournamentState } from '../lib/tournament';
 import { parseTournamentPeople } from '../lib/tournament-people';
-import { isCenturyLinkScope, resolveTournamentScope } from '../lib/tournament-scope';
+import { isCenturyLinkScope, isRegistrationOnly, resolveTournamentScope } from '../lib/tournament-scope';
 import { makeTournament } from '../lib/tournament-seed';
 import { tournaments } from '../lib/tournaments';
 
@@ -58,12 +59,14 @@ async function main([command, ...args]: string[]) {
       demand(args.length === 1);
       const { id, scope } = event(args[0]);
       const existed = !!await db.getTournament(id);
-      await db.createTournament({ id, revision: 0, body: JSON.stringify(isCenturyLinkScope(scope) ? makeCenturyLink() : tournamentState(makeTournament())) });
+      const initial = isRegistrationOnly(id) ? makeRegistrationOnly() : isCenturyLinkScope(scope) ? makeCenturyLink() : tournamentState(makeTournament());
+      await db.createTournament({ id, revision: 0, body: JSON.stringify(initial) });
       console.log(`${id}: ${existed ? 'already exists, left unchanged' : 'created'} at revision ${(await db.getTournament(id))!.revision}.`);
     }
     if (command === 'library') {
       demand(args.length === 2);
       const { id, scope } = event(args[0]);
+      demand(!isRegistrationOnly(id), 'This event has no format yet, so it cannot have a song library');
       const library = (isCenturyLinkScope(scope) ? parseCenturyLinkSongLibrary : parseSongLibrary)(readJson(args[1]));
       demand(library.id === id, 'The library file belongs to another event');
       await db.createSongLibrary(library);

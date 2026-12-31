@@ -4,7 +4,7 @@ import type { z } from 'zod';
 import { viewer, type Viewer } from '../auth';
 import type { RegistrationRow } from '../database';
 import {
-  acceptsRegistrations, closedSettings, registrationAction, registrationAdminAction, reviewRegistration,
+  acceptsRegistrations, closedSettings, codeMatches, registrationAction, registrationAdminAction, reviewRegistration,
   submitRegistration, withRating, type OwnRegistration, type Registration, type RegistrationAdminView,
   type RegistrationSettings, type RegistrationView,
 } from '../registration';
@@ -25,17 +25,17 @@ const hasEnded = (scope: TournamentScope) =>
 
 async function readSettings(id: string) {
   const row = await db().getRegistrationSettings(id);
-  return { settings: row ? JSON.parse(row.body) as RegistrationSettings : closedSettings, version: row?.version ?? null };
+  return { settings: { ...closedSettings, ...(row && JSON.parse(row.body) as Partial<RegistrationSettings>) }, version: row?.version ?? null };
 }
 const own = (row: RegistrationRow): OwnRegistration =>
   ({ ...JSON.parse(row.body) as Registration, version: row.version, updatedAt: row.updatedAt });
 
 async function view(scope: TournamentScope, user: Viewer | null): Promise<RegistrationView> {
   const id = tournamentStorageId(scope);
-  const { settings } = await readSettings(id);
+  const { settings: { code, ...settings } } = await readSettings(id);
   const mine = user && await db().getRegistration(id, user.id);
   const ended = hasEnded(scope);
-  return { ...settings, ended, accepting: !ended && acceptsRegistrations(settings, Date.now()),
+  return { ...settings, codeRequired: !!code, ended, accepting: !ended && acceptsRegistrations({ ...settings, code }, Date.now()),
     ratingAvailable: sakuraRatingAvailable(scope.demo), mine: mine ? own(mine) : null };
 }
 async function adminView(scope: TournamentScope): Promise<RegistrationAdminView> {
@@ -43,6 +43,20 @@ async function adminView(scope: TournamentScope): Promise<RegistrationAdminView>
   const [{ settings, version }, rows] = await Promise.all([readSettings(id), db().listRegistrations(id)]);
   return { settings, settingsVersion: version,
     registrations: rows.map(row => ({ ...own(row), userId: row.userId, createdAt: row.createdAt })) };
+}
+/** Wrong codes per account. In memory is enough: one process serves the site, and a restart only forgives. */
+const wrongCodes = new Map<string, number[]>();
+const wrongCodeLimit = 10, wrongCodeWindow = 10 * 60_000;
+function checkCode(settings: RegistrationSettings, code: string | undefined, userId: string) {
+  if (!settings.code) return;
+  if (!code) throw new RuleError('请填写报名码。', 403);
+  const now = Date.now();
+  for (const [id, times] of wrongCodes) if (now - times.at(-1)! >= wrongCodeWindow) wrongCodes.delete(id);
+  const recent = (wrongCodes.get(userId) ?? []).filter(time => now - time < wrongCodeWindow);
+  if (recent.length >= wrongCodeLimit) throw new RuleError('报名码错误次数过多，请 10 分钟后再试。', 429);
+  if (codeMatches(settings, code)) return;
+  wrongCodes.set(userId, [...recent, now]);
+  throw new RuleError('报名码不正确，请核对主办方公布的报名码。', 403);
 }
 async function readAction<T extends z.ZodTypeAny>(req: Request, schema: T, message: string): Promise<z.infer<T>> {
   const text = await req.text();
@@ -77,6 +91,8 @@ export async function postRegistration(req: Request, scope: TournamentScope) {
       if (!await db().deleteRegistration(id, user.id, action.version)) throw conflict();
     } else {
       if (action.type === 'rating' && !current) throw new RuleError('请先提交报名，再获取 rating。', 409);
+      // Only joining needs the code; changing it later never locks out players who already signed up.
+      if (action.type === 'submit' && !current) checkCode(settings, action.code, user.id);
       const next = action.type === 'submit'
         ? submitRegistration(settings, action, user.name, current)
         : withRating(current!, await fetchSakuraRating(user.demo ? demoSubject : user.id, scope.demo));
@@ -100,12 +116,12 @@ export async function postRegistrations(req: Request, scope: TournamentScope) {
   try {
     originCheck(req);
     await requireTournamentAdmin(req, scope);
-    const action = await readAction(req, registrationAdminAction, '内容无效：组别不能重复，最多 12 个、每个最多 20 字；说明最多 500 字，审核留言最多 200 字。');
+    const action = await readAction(req, registrationAdminAction, '内容无效：组别不能重复，最多 12 个、每个最多 20 字；说明最多 500 字，报名码为 4～40 字，审核留言最多 200 字。');
     if (hasEnded(scope)) throw new RuleError('赛事已结束，报名资料不能再修改。', 409);
     const id = tournamentStorageId(scope);
     if (action.type === 'settings') {
-      const { open, closesAt, groups, notice } = action;
-      const settings: RegistrationSettings = { open, closesAt, groups, notice };
+      const { open, closesAt, groups, notice, code } = action;
+      const settings: RegistrationSettings = { open, closesAt, groups, notice, code };
       if (!await db().saveRegistrationSettings({ tournamentId: id, version: randomUUID(), body: JSON.stringify(settings) }, action.version)) throw conflict();
     } else {
       const row = await db().getRegistration(id, action.userId);

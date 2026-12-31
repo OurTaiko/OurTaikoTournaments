@@ -33,7 +33,7 @@ try {
   // Two players and one organizer, each a verified SSO account.
   const ids = { alice: 'a'.repeat(32), bob: 'b'.repeat(32), host: 'c'.repeat(32) };
   for (const [name, sub] of Object.entries(ids))
-    await db.saveSession({ id: name, body: JSON.stringify({ kind: 'user', sub, token: name, username: name }), expires: Date.now() + 600000 });
+    await db.saveSession({ id: name, body: JSON.stringify({ kind: 'user', sub, token: name, username: name }), expires: Date.now() + 3600000 });
   await db.saveSession({ id: 'demo-session', body: JSON.stringify({ kind: 'demo', sub: 'local-demo', username: 'demo', name: 'demo' }), expires: Date.now() + 600000 });
 
   const sync = { rating: 87.6543, model, sampleCount: 120, source: 'sync', scoresUpdatedAt: '2026-12-30T12:00:00.000Z' };
@@ -65,7 +65,7 @@ try {
   let r = await call(api.own, null);
   assert.deepEqual([r.open, r.accepting, r.ended, r.mine], [false, false, false, null]);
   assert.equal((await call(api.own, 'alice', submit(null))).status, 409);
-  const settings = (version, change = {}) => ({ type: 'settings', version, open: true, closesAt: null, groups: ['虎斑', '三花'], notice: '说明', ...change });
+  const settings = (version, change = {}) => ({ type: 'settings', version, open: true, closesAt: null, groups: ['虎斑', '三花'], notice: '说明', code: '', ...change });
   assert.equal((await call(api.all, null, settings(null))).status, 401);
   assert.equal((await call(api.all, 'alice', settings(null))).status, 403);
   assert.equal((await call(api.all, 'host', settings(null), { Origin: 'https://evil.example' })).status, 403);
@@ -160,7 +160,7 @@ try {
     assert.equal((await call(api.own, 'alice', action)).status, 409);
   r = await call(api.all, 'host', review(mine.version, { status: 'rejected' }));
   assert.equal(r.registrations[0].status, 'rejected');
-  await call(api.all, 'host', settings(settingsVersion));
+  settingsVersion = (await call(api.all, 'host', settings(settingsVersion))).settingsVersion;
 
   // Withdrawing deletes the data, and an old version can never touch a later entry.
   mine = (await call(api.own, 'alice')).mine;
@@ -169,6 +169,34 @@ try {
   assert.equal(await db.getRegistration('demo', ids.alice), null);
   await call(api.own, 'alice', submit(null));
   assert.equal((await call(api.own, 'alice', { type: 'withdraw', version: mine.version })).status, 409);
+
+  // Sign-up code: needed to join, never shown to players, and changing it leaves existing entries alone.
+  assert.equal((await call(api.all, 'host', settings(settingsVersion, { code: 'abc' }))).status, 400);
+  r = await call(api.all, 'host', settings(settingsVersion, { code: 'Neko-2027' }));
+  assert.equal(r.settings.code, 'Neko-2027');
+  settingsVersion = r.settingsVersion;
+  for (const who of [null, 'bob', 'alice']) {
+    r = await call(api.own, who);
+    assert.equal(r.codeRequired, true);
+    assert(!JSON.stringify(r).includes('Neko-2027'), 'Players must not be able to read the code');
+  }
+  assert.equal((await call(api.own, 'alice', submit(r.mine.version, { name: '已报名' }))).status, 200, 'Existing entries never need the code');
+  assert.equal((await call(api.own, 'bob', submit(null))).status, 403);
+  assert.equal((await call(api.own, 'bob', submit(null, { code: 'neko-2026' }))).status, 403);
+  assert.equal(await db.getRegistration('demo', ids.bob), null);
+  r = await call(api.own, 'bob', submit(null, { code: ' ｎｅｋｏ-2027 ' }));
+  assert.equal(r.status, 200, 'Case and full-width characters are forgiven');
+  assert(!(await db.getRegistration('demo', ids.bob)).body.includes('2027'), 'The code is not stored with the entry');
+  await call(api.own, 'bob', { type: 'withdraw', version: r.mine.version });
+  for (let i = 0; i < 9; i++) assert.equal((await call(api.own, 'bob', submit(null, { code: 'wrong' + i }))).status, 403);
+  assert.equal((await call(api.own, 'bob', submit(null, { code: 'Neko-2027' }))).status, 429, 'Guessing is limited per account');
+  assert.equal((await call(api.own, 'host', submit(null, { code: 'Neko-2027' }))).status, 200);
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 10 * 60_000 + 1000;
+    assert.equal((await call(api.own, 'bob', submit(null, { code: 'Neko-2027' }))).status, 200);
+  } finally { Date.now = now; }
+  await call(api.all, 'host', settings(settingsVersion));
 
   // The demo identity is not a real account, so the mock gets a placeholder.
   r = await call(api.own, 'demo-session', submit(null, { name: '演示' }));
@@ -197,7 +225,7 @@ try {
   assert.equal((await call(api.own, 'alice', submit(null))).status, 409);
   assert.equal((await call(api.all, 'host', settings('v'))).status, 409);
   assert.deepEqual((await call(api.all, 'host')).registrations, []);
-  console.log('PASS registration access, validation, review and version conflicts, deadline and withdrawal; ratings come only from Viewer for the verified account, with demo and production kept apart.');
+  console.log('PASS registration access, validation, review and version conflicts, sign-up code, deadline and withdrawal; ratings come only from Viewer for the verified account, with demo and production kept apart.');
 } finally {
   globalThis.fetch = originalFetch; console.error = originalError;
   await rm(dir, { recursive: true, force: true });
