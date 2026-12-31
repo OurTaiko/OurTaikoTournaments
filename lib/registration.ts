@@ -1,13 +1,10 @@
 import { z } from 'zod';
-import { RuleError } from './rules';
 
 /** Sign-up for an event. Independent of its format: approving someone does not touch the roster. */
 export type RegistrationSettings = {
   open: boolean;
   /** ISO time after which players can no longer submit, change or withdraw. */
   closesAt: string | null;
-  /** Empty when the event has no groups to choose from. */
-  groups: string[];
   notice: string;
   /** Shared privately with players and required for a new entry; empty when anyone may sign up. Organizers only. */
   code: string;
@@ -26,7 +23,6 @@ export type SakuraRating = {
 };
 export type Registration = {
   name: string;
-  group: string | null;
   rating: SakuraRating | null;
   /** For organizers only. */
   note: string;
@@ -54,21 +50,19 @@ export type RegistrationAdminView = {
   registrations: ReviewedRegistration[];
 };
 
-export const closedSettings: RegistrationSettings = { open: false, closesAt: null, groups: [], notice: '', code: '' };
+export const closedSettings: RegistrationSettings = { open: false, closesAt: null, notice: '', code: '' };
 
 const text = (max: number) => z.string().trim().max(max);
 const version = z.string().min(1).max(64);
 
 export const registrationAction = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('submit'), version: version.nullable(), name: text(60).min(1),
-    group: text(20).min(1).nullable(), note: text(200), code: text(40).optional() }).strict(),
+  z.object({ type: z.literal('submit'), version: version.nullable(), name: text(60).min(1), note: text(200), code: text(40).optional() }).strict(),
   z.object({ type: z.literal('rating'), version }).strict(),
   z.object({ type: z.literal('withdraw'), version }).strict(),
 ]);
 export const registrationAdminAction = z.discriminatedUnion('type', [
   z.object({ type: z.literal('settings'), version: version.nullable(), open: z.boolean(),
     closesAt: z.string().datetime().nullable(),
-    groups: z.array(text(20).min(1)).max(12).refine(groups => new Set(groups).size === groups.length),
     notice: text(500), code: text(40).refine(code => !code || code.length >= 4) }).strict(),
   z.object({ type: z.literal('review'), userId: z.string().min(1).max(64), version,
     status: z.enum(['pending', 'approved', 'rejected']), reviewNote: text(200) }).strict(),
@@ -87,10 +81,8 @@ export function codeMatches(settings: RegistrationSettings, code = '') {
 }
 
 /** Any change by the player needs a new review: what was approved is no longer what is entered. */
-export function submitRegistration(settings: RegistrationSettings, input: Submission, accountName: string, current: Registration | null): Registration {
-  if (settings.groups.length ? !input.group || !settings.groups.includes(input.group) : input.group !== null)
-    throw new RuleError('请选择本赛事的参赛组别。');
-  return { name: input.name, group: input.group, note: input.note, accountName,
+export function submitRegistration(input: Submission, accountName: string, current: Registration | null): Registration {
+  return { name: input.name, note: input.note, accountName,
     rating: current?.rating ?? null,
     status: 'pending', reviewNote: '' };
 }

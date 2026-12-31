@@ -144,7 +144,7 @@ try {
     assert.equal((await handler(request('', body), upcomingContext)).status, 404);
   assert.deepEqual(await snapshot(upcoming.id), upcomingRow);
   assert.deepEqual(await (await api.registration(request('', undefined, false), upcomingContext)).json(),
-    { open: false, closesAt: null, groups: [], notice: '', codeRequired: false, ended: false, accepting: false, ratingAvailable: false, mine: null });
+    { open: false, closesAt: null, notice: '', codeRequired: false, ended: false, accepting: false, ratingAvailable: false, mine: null });
   for (const [name, allowed] of [['next-host', true], ['grace0512', false]])
     assert.equal(await api.canManageTournament(api.resolveTournamentScope(upcoming.id, false), { id: 'x', username: name, admin: false, demo: false }), allowed);
   assert(await db.updateTournamentPeople(upcoming.id, { organizers: ['other-host'], admins: [] }, 0), 'Organizers can be changed before the format is decided');

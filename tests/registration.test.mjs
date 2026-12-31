@@ -59,17 +59,17 @@ try {
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     return { status: response.status, ...await response.json() };
   };
-  const submit = (version, change = {}) => ({ type: 'submit', version, name: '爱丽丝', group: '虎斑', note: '只给主办方看', ...change });
+  const submit = (version, change = {}) => ({ type: 'submit', version, name: '爱丽丝', note: '只给主办方看', ...change });
 
   // Closed by default; only organizers of this event can open it.
   let r = await call(api.own, null);
   assert.deepEqual([r.open, r.accepting, r.ended, r.mine], [false, false, false, null]);
   assert.equal((await call(api.own, 'alice', submit(null))).status, 409);
-  const settings = (version, change = {}) => ({ type: 'settings', version, open: true, closesAt: null, groups: ['虎斑', '三花'], notice: '说明', code: '', ...change });
+  const settings = (version, change = {}) => ({ type: 'settings', version, open: true, closesAt: null, notice: '说明', code: '', ...change });
   assert.equal((await call(api.all, null, settings(null))).status, 401);
   assert.equal((await call(api.all, 'alice', settings(null))).status, 403);
   assert.equal((await call(api.all, 'host', settings(null), { Origin: 'https://evil.example' })).status, 403);
-  assert.equal((await call(api.all, 'host', settings(null, { groups: ['虎斑', '虎斑'] }))).status, 400);
+  assert.equal((await call(api.all, 'host', settings(null, { notice: 'x'.repeat(501) }))).status, 400);
   r = await call(api.all, 'host', settings(null));
   assert.equal(r.status, 200);
   let settingsVersion = r.settingsVersion;
@@ -78,9 +78,9 @@ try {
   // Submitting: verified account, valid content, one entry per account.
   assert.equal((await call(api.own, null, submit(null))).status, 401);
   assert.equal((await call(api.own, 'alice', submit(null), { Origin: 'https://evil.example' })).status, 403);
-  for (const bad of ['{', submit(null, { name: ' ' }), submit(null, { name: 'x'.repeat(61) }), submit(null, { group: null }), submit(null, { group: '不存在' }), submit(null, { note: 'x'.repeat(201) })])
+  for (const bad of ['{', submit(null, { name: ' ' }), submit(null, { name: 'x'.repeat(61) }), submit(null, { note: 'x'.repeat(201) })])
     assert.equal((await call(api.own, 'alice', bad)).status, 400);
-  for (const injected of [{ rating: 99 }, { status: 'approved' }, { userId: ids.bob }])
+  for (const injected of [{ rating: 99 }, { status: 'approved' }, { userId: ids.bob }, { group: '虎斑' }])
     assert.equal((await call(api.own, 'alice', submit(null, injected))).status, 400, 'Players cannot enter a rating or review themselves');
   assert.equal((await call(api.own, 'alice', 'x'.repeat(9000))).status, 413);
   assert.equal((await call(api.own, 'alice', { type: 'rating', version: 'none' })).status, 409, 'A rating needs an entry first');
@@ -115,8 +115,8 @@ try {
   assert.equal((await call(api.all, 'host', review(mine.version))).status, 409, 'A review of an outdated entry is refused');
   mine = (await call(api.own, 'alice')).mine;
   assert.deepEqual([mine.status, mine.reviewNote], ['approved', '欢迎']);
-  mine = (await call(api.own, 'alice', submit(mine.version, { group: '三花' }))).mine;
-  assert.deepEqual([mine.status, mine.group, mine.reviewNote, mine.rating.value], ['pending', '三花', '', 87.6543]);
+  mine = (await call(api.own, 'alice', submit(mine.version, { name: '爱丽丝二号' }))).mine;
+  assert.deepEqual([mine.status, mine.name, mine.reviewNote, mine.rating.value], ['pending', '爱丽丝二号', '', 87.6543]);
 
   // Hand-entered scores count like synced ones; a new rating needs a new review.
   const manual = () => Response.json({ code: 'OK', data: { id: ids.alice, ...sync, source: 'manual' } });
@@ -222,6 +222,7 @@ try {
   await db.saveRegistrationSettings({ tournamentId: 'hachicats-20260927', version: 'v', body: JSON.stringify({ open: true, closesAt: null, groups: ['虎斑'], notice: '' }) }, null);
   r = await call(api.own, 'alice');
   assert.deepEqual([r.ended, r.accepting, r.mine], [true, false, null]);
+  assert(!('groups' in r), 'Settings saved by an earlier version still load, without the retired groups');
   assert.equal((await call(api.own, 'alice', submit(null))).status, 409);
   assert.equal((await call(api.all, 'host', settings('v'))).status, 409);
   assert.deepEqual((await call(api.all, 'host')).registrations, []);

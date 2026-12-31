@@ -25,7 +25,9 @@ const hasEnded = (scope: TournamentScope) =>
 
 async function readSettings(id: string) {
   const row = await db().getRegistrationSettings(id);
-  return { settings: { ...closedSettings, ...(row && JSON.parse(row.body) as Partial<RegistrationSettings>) }, version: row?.version ?? null };
+  // Rows written by earlier versions lack newer fields and may hold retired ones (`groups`).
+  const { open, closesAt, notice, code }: RegistrationSettings = { ...closedSettings, ...(row && JSON.parse(row.body)) };
+  return { settings: { open, closesAt, notice, code }, version: row?.version ?? null };
 }
 const own = (row: RegistrationRow): OwnRegistration =>
   ({ ...JSON.parse(row.body) as Registration, version: row.version, updatedAt: row.updatedAt });
@@ -94,7 +96,7 @@ export async function postRegistration(req: Request, scope: TournamentScope) {
       // Only joining needs the code; changing it later never locks out players who already signed up.
       if (action.type === 'submit' && !current) checkCode(settings, action.code, user.id);
       const next = action.type === 'submit'
-        ? submitRegistration(settings, action, user.name, current)
+        ? submitRegistration(action, user.name, current)
         : withRating(current!, await fetchSakuraRating(user.demo ? demoSubject : user.id, scope.demo));
       const now = new Date().toISOString();
       const saved = await db().saveRegistration({ tournamentId: id, userId: user.id, version: randomUUID(),
@@ -116,12 +118,12 @@ export async function postRegistrations(req: Request, scope: TournamentScope) {
   try {
     originCheck(req);
     await requireTournamentAdmin(req, scope);
-    const action = await readAction(req, registrationAdminAction, '内容无效：组别不能重复，最多 12 个、每个最多 20 字；说明最多 500 字，报名码为 4～40 字，审核留言最多 200 字。');
+    const action = await readAction(req, registrationAdminAction, '内容无效：说明最多 500 字，报名码为 4～40 字，审核留言最多 200 字。');
     if (hasEnded(scope)) throw new RuleError('赛事已结束，报名资料不能再修改。', 409);
     const id = tournamentStorageId(scope);
     if (action.type === 'settings') {
-      const { open, closesAt, groups, notice, code } = action;
-      const settings: RegistrationSettings = { open, closesAt, groups, notice, code };
+      const { open, closesAt, notice, code } = action;
+      const settings: RegistrationSettings = { open, closesAt, notice, code };
       if (!await db().saveRegistrationSettings({ tournamentId: id, version: randomUUID(), body: JSON.stringify(settings) }, action.version)) throw conflict();
     } else {
       const row = await db().getRegistration(id, action.userId);

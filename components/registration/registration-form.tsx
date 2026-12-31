@@ -9,14 +9,14 @@ export default function RegistrationForm({ path, view, defaultName, onChange, on
   path: string; view: RegistrationView; defaultName: string;
   onChange: (view: RegistrationView) => void; onStale: () => Promise<void>;
 }) {
-  const { mine, groups, accepting } = view;
+  const { mine, accepting } = view;
   const needsCode = view.codeRequired && !mine;
   const [code, setCode] = useState("");
-  const [draft, setDraft] = useState<{ name: string; group: string; note: string } | null>(null);
+  const [draft, setDraft] = useState<{ name: string; note: string } | null>(null);
   const [asking, setAsking] = useState<"rating" | "withdraw" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const editing = accepting ? draft ?? (mine ? null : { name: defaultName, group: "", note: "" }) : null;
+  const editing = accepting ? draft ?? (mine ? null : { name: defaultName, note: "" }) : null;
 
   async function send(action: Record<string, unknown>) {
     setBusy(true); setError("");
@@ -29,16 +29,11 @@ export default function RegistrationForm({ path, view, defaultName, onChange, on
 
   if (editing) return <form className={`${card} grid gap-4`} onSubmit={event => {
     event.preventDefault();
-    void send({ type: "submit", name: editing.name, group: groups.length ? editing.group : null, note: editing.note, ...(needsCode && { code }) });
+    void send({ type: "submit", name: editing.name, note: editing.note, ...(needsCode && { code }) });
   }}>
     <h2 className={s.sectionTitle}>{mine ? "修改报名" : "填写报名"}</h2>
     {needsCode && <label className={field}>报名码（由主办方在赛事群公布）<input className={input} required maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} value={code} disabled={busy} onChange={e => setCode(e.target.value)} /></label>}
     <label className={field}>参赛名<input className={input} required maxLength={60} value={editing.name} disabled={busy} onChange={e => setDraft({ ...editing, name: e.target.value })} /></label>
-    {groups.length > 0 && <fieldset className="grid gap-2 border-0 p-0 m-0 min-w-0" disabled={busy}>
-      <legend className="text-[13px] mb-1.5 p-0">参赛组别</legend>
-      <div className="flex flex-wrap gap-2.5">{groups.map(group => <label key={group} className="flex items-center gap-2 min-h-11 px-4 border border-line rounded-[8px] text-[14px] cursor-pointer has-[:checked]:border-taiko-blue has-[:checked]:bg-soft-blue">
-        <input type="radio" name="group" required value={group} checked={editing.group === group} onChange={() => setDraft({ ...editing, group })} />{group}</label>)}</div>
-    </fieldset>}
     <label className={field}>备注（选填，仅主办方可见）<textarea className={input} rows={3} maxLength={200} value={editing.note} disabled={busy} onChange={e => setDraft({ ...editing, note: e.target.value })} /></label>
     <p className={hint}>{mine ? "修改后需要主办方重新审核。" : "Rating 不用填写，提交报名后从 Sakura Taiko Viewer 获取。"}</p>
     {error && <p className={errorBox} role="alert">{error}</p>}
@@ -54,7 +49,6 @@ export default function RegistrationForm({ path, view, defaultName, onChange, on
     <div className="flex items-center justify-between gap-3 mb-2"><h2 id="my-registration" className={s.sectionTitle}>我的报名</h2><StatusTag status={mine.status} /></div>
     <dl className="m-0 [&_dd]:m-0 [&_dt]:text-muted-foreground">
       <div className={row}><dt>参赛名</dt><dd>{mine.name}</dd></div>
-      {mine.group && <div className={row}><dt>组别</dt><dd>{mine.group}</dd></div>}
       <div className={row}><dt>Rating</dt><dd><RatingText rating={mine.rating} />{mine.rating && <span className={`${hint} block`}>获取于 {formatTime(mine.rating.fetchedAt)}</span>}</dd></div>
       {mine.note && <div className={row}><dt>备注</dt><dd className="whitespace-pre-line">{mine.note}</dd></div>}
       {mine.reviewNote && <div className={row}><dt>主办方留言</dt><dd className="whitespace-pre-line">{mine.reviewNote}</dd></div>}
@@ -82,7 +76,7 @@ export default function RegistrationForm({ path, view, defaultName, onChange, on
     </div> : <>
       <div className="flex flex-wrap items-center gap-3 mt-5">
         {view.ratingAvailable && <button className={s.primaryButton} disabled={busy} onClick={() => { setError(""); setAsking("rating"); }}>{mine.rating ? "重新获取 rating" : "从 Sakura 获取 rating"}</button>}
-        <button className={s.secondaryButton} disabled={busy} onClick={() => { setError(""); setDraft({ name: mine.name, group: mine.group ?? "", note: mine.note }); }}>修改报名</button>
+        <button className={s.secondaryButton} disabled={busy} onClick={() => { setError(""); setDraft({ name: mine.name, note: mine.note }); }}>修改报名</button>
         <button className={s.textButton} disabled={busy} onClick={() => { setError(""); setAsking("withdraw"); }}>撤回报名</button>
       </div>
       {!view.ratingAvailable && !mine.rating && <p className={`${hint} mt-3`}>从 Sakura 获取 rating 的功能尚未开放，开放后回到这里获取即可，不影响报名。</p>}
