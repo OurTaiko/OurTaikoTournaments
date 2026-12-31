@@ -52,6 +52,7 @@ export default function TournamentDirectory() {
                 <p className="mt-4 mb-6 text-muted-foreground text-[14px] leading-[1.85]">{event.description}</p>
                 <div className="mt-auto pt-5 border-t border-line flex flex-wrap items-center justify-between gap-4">
                   <time className="inline-flex items-center gap-2 text-muted-foreground text-[12px]" dateTime={event.date}><CalendarDays size={15} />{event.displayDate}</time>
+                  {!event.archived && <Link className={cn(s.secondaryButton, "ml-auto px-4 text-[13px]")} href={`${event.href}/register`} aria-label={`报名：${event.name}`}>报名</Link>}
                   <Link className={cn(event.archived ? s.secondaryButton : s.primaryButton, "px-4 text-[13px]")} href={event.href} aria-label={`${event.archived ? "回顾赛果" : "查看赛事"}：${event.name}`}>{event.archived ? "回顾赛果" : "查看赛事"}<ArrowRight size={16} /></Link>
                 </div>
               </div>

@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+
+const dir = await mkdtemp(tmpdir() + '/tournament-registration-');
+const model = 'v2', origin = 'http://127.0.0.1:5192';
+Object.assign(process.env, {
+  DATABASE_PATH: dir + '/test.sqlite', DEMO_MODE: 'true', APP_ORIGIN: origin,
+  SSO_ISSUER: 'https://sso.example', SSO_CLIENT_ID: 'test-client', SSO_CLIENT_SECRET: 'test-only',
+  SAKURA_SERVICE_ID: 'svc', SAKURA_SERVICE_KEY: 'svc-key',
+  SAKURA_RATING_MOCK_URL: 'http://127.0.0.1:5999/rating',
+});
+const originalFetch = globalThis.fetch, originalError = console.error;
+const logs = [];
+console.error = (...args) => logs.push(args.join(' '));
+try {
+  await build({ stdin: { contents: `
+    export * from './lib/registration';
+    export * from './lib/sakura-rating.server';
+    export {db} from './lib/store';
+    export {tournamentState} from './lib/tournament';
+    export {makeTournament} from './lib/tournament-seed';
+    export * as own from './app/api/tournaments/[series]/[edition]/registration/route';
+    export * as all from './app/api/tournaments/[series]/[edition]/registrations/route';
+    export {GET as tournament} from './app/api/tournaments/[series]/[edition]/route';
+  `, resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'cjs', conditions: ['react-server'], outfile: dir + '/test.cjs' });
+  const api = (await import(dir + '/test.cjs')).default;
+  const db = api.db();
+  const body = JSON.stringify(api.tournamentState(api.makeTournament(true)));
+  await db.createTournament({ id: 'demo', revision: 0, body }, { organizers: ['host'], admins: [] });
+
+  // Two players and one organizer, each a verified SSO account.
+  const ids = { alice: 'a'.repeat(32), bob: 'b'.repeat(32), host: 'c'.repeat(32) };
+  for (const [name, sub] of Object.entries(ids))
+    await db.saveSession({ id: name, body: JSON.stringify({ kind: 'user', sub, token: name, username: name }), expires: Date.now() + 600000 });
+  await db.saveSession({ id: 'demo-session', body: JSON.stringify({ kind: 'demo', sub: 'local-demo', username: 'demo', name: 'demo' }), expires: Date.now() + 600000 });
+
+  const sync = { rating: 87.6543, model, sampleCount: 120, source: 'sync', scoresUpdatedAt: '2026-12-30T12:00:00.000Z' };
+  let answer = () => Response.json({ code: 'OK', data: { id: ids.alice, ...sync } });
+  let ratingCalls = [];
+  globalThis.fetch = async (url, options) => {
+    if (new URL(url).pathname === '/internal/v1/web/introspect') {
+      const token = JSON.stringify([options.headers, options.body]);
+      const name = Object.keys(ids).find(key => token.includes(key));
+      assert(name, 'Introspection must carry the session token');
+      return Response.json({ user: { id: ids[name], username: name, nickname: name + '昵称', isAdmin: false }, expiresAt: new Date(Date.now() + 60000).toISOString() });
+    }
+    ratingCalls.push({ url: String(url), headers: options.headers, body: JSON.parse(options.body) });
+    return answer();
+  };
+  const params = { params: Promise.resolve({ series: 'hachicats', edition: '20260927' }) };
+  const call = async (route, who, action, headers = {}) => {
+    const response = await route[action === undefined ? 'GET' : 'POST'](new Request(origin + '/api/tournaments/hachicats/20260927/x', {
+      method: action === undefined ? 'GET' : 'POST',
+      headers: { ...(who && { Cookie: 'hachicats_session=' + who }), ...(action !== undefined && { Origin: origin }), ...headers },
+      ...(action !== undefined && { body: typeof action === 'string' ? action : JSON.stringify(action) }),
+    }), params);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    return { status: response.status, ...await response.json() };
+  };
+  const submit = (version, change = {}) => ({ type: 'submit', version, name: '爱丽丝', group: '虎斑', note: '只给主办方看', ...change });
+
+  // Closed by default; only organizers of this event can open it.
+  let r = await call(api.own, null);
+  assert.deepEqual([r.open, r.accepting, r.ended, r.mine], [false, false, false, null]);
+  assert.equal((await call(api.own, 'alice', submit(null))).status, 409);
+  const settings = (version, change = {}) => ({ type: 'settings', version, open: true, closesAt: null, groups: ['虎斑', '三花'], notice: '说明', ...change });
+  assert.equal((await call(api.all, null, settings(null))).status, 401);
+  assert.equal((await call(api.all, 'alice', settings(null))).status, 403);
+  assert.equal((await call(api.all, 'host', settings(null), { Origin: 'https://evil.example' })).status, 403);
+  assert.equal((await call(api.all, 'host', settings(null, { groups: ['虎斑', '虎斑'] }))).status, 400);
+  r = await call(api.all, 'host', settings(null));
+  assert.equal(r.status, 200);
+  let settingsVersion = r.settingsVersion;
+  assert.equal((await call(api.all, 'host', settings(null))).status, 409, 'A stale settings form must not overwrite');
+
+  // Submitting: verified account, valid content, one entry per account.
+  assert.equal((await call(api.own, null, submit(null))).status, 401);
+  assert.equal((await call(api.own, 'alice', submit(null), { Origin: 'https://evil.example' })).status, 403);
+  for (const bad of ['{', submit(null, { name: ' ' }), submit(null, { name: 'x'.repeat(61) }), submit(null, { group: null }), submit(null, { group: '不存在' }), submit(null, { note: 'x'.repeat(201) })])
+    assert.equal((await call(api.own, 'alice', bad)).status, 400);
+  for (const injected of [{ rating: 99 }, { status: 'approved' }, { userId: ids.bob }])
+    assert.equal((await call(api.own, 'alice', submit(null, injected))).status, 400, 'Players cannot enter a rating or review themselves');
+  assert.equal((await call(api.own, 'alice', 'x'.repeat(9000))).status, 413);
+  assert.equal((await call(api.own, 'alice', { type: 'rating', version: 'none' })).status, 409, 'A rating needs an entry first');
+  assert.equal(ratingCalls.length, 0);
+  r = await call(api.own, 'alice', submit(null));
+  assert.deepEqual([r.status, r.mine.status, r.mine.rating, r.mine.accountName], [200, 'pending', null, 'alice昵称']);
+  assert.equal((await call(api.own, 'alice', submit(null))).status, 409);
+  assert.equal((await db.listRegistrations('demo')).length, 1);
+
+  // Rating: read by the server for the verified account, full precision kept.
+  r = await call(api.own, 'alice', { type: 'rating', version: r.mine.version });
+  assert.equal(r.status, 200);
+  assert.deepEqual(ratingCalls, [{ url: 'http://127.0.0.1:5999/rating', body: { id: ids.alice },
+    headers: { 'Content-Type': 'application/json', 'X-Service-ID': 'svc', 'X-Service-Key': 'svc-key' } }]);
+  assert.deepEqual([r.mine.rating.value, r.mine.rating.source, r.mine.rating.sampleCount], [87.6543, 'sync', 120]);
+  let mine = r.mine;
+
+  // Nothing about entries leaks to other visitors or into the public event.
+  assert.equal((await call(api.own, null)).mine, null);
+  assert.equal((await call(api.own, 'bob')).mine, null);
+  assert.equal((await call(api.all, null)).status, 401);
+  assert.equal((await call(api.all, 'alice')).status, 403);
+  const publicEvent = await (await api.tournament(new Request(origin + '/api/tournaments/hachicats/20260927'), params)).text();
+  for (const secret of ['爱丽丝', ids.alice, '只给主办方看']) assert(!publicEvent.includes(secret));
+
+  // Review, and a player change that sends the entry back to pending.
+  const review = (version, change = {}) => ({ type: 'review', userId: ids.alice, version, status: 'approved', reviewNote: '欢迎', ...change });
+  assert.equal((await call(api.all, 'alice', review(mine.version))).status, 403);
+  assert.equal((await call(api.all, 'host', review(mine.version, { rating: 99 }))).status, 400, 'Organizers cannot enter a rating either');
+  r = await call(api.all, 'host', review(mine.version));
+  assert.deepEqual([r.status, r.registrations[0].status, r.registrations[0].userId], [200, 'approved', ids.alice]);
+  assert.equal((await call(api.all, 'host', review(mine.version))).status, 409, 'A review of an outdated entry is refused');
+  mine = (await call(api.own, 'alice')).mine;
+  assert.deepEqual([mine.status, mine.reviewNote], ['approved', '欢迎']);
+  mine = (await call(api.own, 'alice', submit(mine.version, { group: '三花' }))).mine;
+  assert.deepEqual([mine.status, mine.group, mine.reviewNote, mine.rating.value], ['pending', '三花', '', 87.6543]);
+
+  // Hand-entered scores count like synced ones; a new rating needs a new review.
+  const manual = () => Response.json({ code: 'OK', data: { id: ids.alice, ...sync, source: 'manual' } });
+  answer = manual;
+  mine = (await call(api.own, 'alice', { type: 'rating', version: mine.version })).mine;
+  assert.equal(mine.rating.source, 'manual');
+  r = await call(api.all, 'host', review(mine.version));
+  assert.equal(r.registrations[0].status, 'approved');
+  mine = (await call(api.own, 'alice', { type: 'rating', version: r.registrations[0].version })).mine;
+  assert.deepEqual([mine.rating.source, mine.status], ['manual', 'pending']);
+
+  // Any refusal or odd answer leaves the entry untouched and tells the player what to do.
+  const refuse = (code, status) => () => Response.json({ code, message: 'secret-detail' }, { status });
+  const good = { id: ids.alice, ...sync };
+  for (const [reply, status] of [
+    [refuse('CONSENT_REQUIRED', 403), 409], [refuse('NOT_FOUND', 404), 409], [refuse('PLAYER_NOT_BOUND', 409), 409],
+    [refuse('RATE_LIMITED', 429), 429], [refuse('UNAVAILABLE', 503), 503], [refuse('SERVICE_UNAUTHORIZED', 401), 503],
+    [refuse('constructor', 400), 503], [() => new Response('<html>', { status: 502 }), 503], [() => { throw new TypeError('secret-detail'); }, 503],
+    [() => Response.json({ code: 'OK', data: { ...good, id: ids.bob } }), 503],
+    [() => Response.json({ code: 'OK', data: { ...good, model: 'v1' } }), 503],
+    [() => Response.json({ code: 'OK', data: { ...good, rating: 101 } }), 503],
+    [() => Response.json({ code: 'OK', data: { ...good, rating: null } }), 409],
+  ]) {
+    answer = reply;
+    const failed = await call(api.own, 'alice', { type: 'rating', version: mine.version });
+    assert.equal(failed.status, status);
+    assert(!JSON.stringify(failed).includes('secret-detail'));
+  }
+  assert.deepEqual((await call(api.own, 'alice')).mine, mine);
+  for (const secret of ['svc-key', 'secret-detail', ids.alice]) assert(!logs.join('\n').includes(secret));
+
+  // The entry changed while Viewer was answering: the newer content wins.
+  answer = async () => { mine = (await call(api.own, 'alice', submit(mine.version, { name: '新名字' }))).mine; return manual(); };
+  assert.equal((await call(api.own, 'alice', { type: 'rating', version: mine.version })).status, 409);
+  assert.equal((await call(api.own, 'alice')).mine.name, '新名字');
+
+  // After the deadline players are locked out; organizers still review.
+  r = await call(api.all, 'host', settings(settingsVersion, { closesAt: '2020-01-01T00:00:00.000Z' }));
+  settingsVersion = r.settingsVersion;
+  for (const action of [submit(mine.version), { type: 'rating', version: mine.version }, { type: 'withdraw', version: mine.version }])
+    assert.equal((await call(api.own, 'alice', action)).status, 409);
+  r = await call(api.all, 'host', review(mine.version, { status: 'rejected' }));
+  assert.equal(r.registrations[0].status, 'rejected');
+  await call(api.all, 'host', settings(settingsVersion));
+
+  // Withdrawing deletes the data, and an old version can never touch a later entry.
+  mine = (await call(api.own, 'alice')).mine;
+  r = await call(api.own, 'alice', { type: 'withdraw', version: mine.version });
+  assert.equal(r.mine, null);
+  assert.equal(await db.getRegistration('demo', ids.alice), null);
+  await call(api.own, 'alice', submit(null));
+  assert.equal((await call(api.own, 'alice', { type: 'withdraw', version: mine.version })).status, 409);
+
+  // The demo identity is not a real account, so the mock gets a placeholder.
+  r = await call(api.own, 'demo-session', submit(null, { name: '演示' }));
+  ratingCalls = []; answer = () => Response.json({ code: 'OK', data: { ...good, id: '0'.repeat(32) } });
+  assert.equal((await call(api.own, 'demo-session', { type: 'rating', version: r.mine.version })).status, 200);
+  assert.deepEqual(ratingCalls[0].body, { id: '0'.repeat(32) });
+
+  // Demo never reaches the real Viewer; production never reaches the mock.
+  process.env.SAKURA_RATING_MOCK_URL = 'https://viewer.sakura-bot.cn/api/partner/ourtaiko/rating';
+  assert.equal(api.sakuraRatingAvailable(true), false);
+  ratingCalls = []; answer = () => Response.json({ code: 'OK', data: good });
+  await assert.rejects(api.fetchSakuraRating(ids.alice, true), error => error.status === 503);
+  assert.equal(ratingCalls.length, 0);
+  process.env.SAKURA_RATING_MOCK_URL = 'http://127.0.0.1:5999/rating';
+  assert.equal((await api.fetchSakuraRating(ids.alice, false)).value, 87.6543);
+  assert.equal(ratingCalls[0].url, 'https://viewer.sakura-bot.cn/api/partner/ourtaiko/rating');
+  delete process.env.SAKURA_SERVICE_KEY;
+  assert.equal(api.sakuraRatingAvailable(false), false);
+
+  // Finished events accept nothing, even with open settings, and demo entries stay in the demo.
+  process.env.DEMO_MODE = 'false';
+  await db.createTournament({ id: 'hachicats-20260927', revision: 0, body }, { organizers: ['host'], admins: [] });
+  await db.saveRegistrationSettings({ tournamentId: 'hachicats-20260927', version: 'v', body: JSON.stringify({ open: true, closesAt: null, groups: ['虎斑'], notice: '' }) }, null);
+  r = await call(api.own, 'alice');
+  assert.deepEqual([r.ended, r.accepting, r.mine], [true, false, null]);
+  assert.equal((await call(api.own, 'alice', submit(null))).status, 409);
+  assert.equal((await call(api.all, 'host', settings('v'))).status, 409);
+  assert.deepEqual((await call(api.all, 'host')).registrations, []);
+  console.log('PASS registration access, validation, review and version conflicts, deadline and withdrawal; ratings come only from Viewer for the verified account, with demo and production kept apart.');
+} finally {
+  globalThis.fetch = originalFetch; console.error = originalError;
+  await rm(dir, { recursive: true, force: true });
+}
