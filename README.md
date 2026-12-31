@@ -12,6 +12,7 @@ OBS 对阵控件位于 `/<系列>/<日期>/obs`，例如 `/centurylink/20261227/
 
 - 正式网站：[tournaments.ourtaiko.org](https://tournaments.ourtaiko.org)（切换到服务器后改为 `t.ot.sakura-bot.cn`）
 - 运行方式：一个 Docker 容器（Next.js 同时提供页面与 API）+ SQLite 单文件数据库，登录使用既有 OurTaiko SSO。**服务器尚未部署，线上暂时仍是 Vercel + Atlas 旧版本**，切换步骤见维护手册第 12 节。
+- 首次部署：[部署说明书](docs/DEPLOYMENT.md)。
 - 维护入口：[维护手册](docs/MAINTENANCE.md)；Codex / 其他代码助手先读 [AGENTS.md](AGENTS.md)。
 
 ## 数据和代码在哪里

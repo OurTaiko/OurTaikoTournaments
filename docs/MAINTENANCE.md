@@ -327,6 +327,8 @@ GitHub Actions（`.github/workflows/ci.yml`）在 PR 和 `main` 上执行 lint�
 
 ### 首次部署
 
+第一次部署按[首次部署说明书](DEPLOYMENT.md)操作：在本地迁移数据并构建镜像，再上传到服务器。以下是服务器能访问 Docker Hub、npm 和 GitHub 时，直接在服务器构建的做法。
+
 服务器需要 Docker Engine、Compose v2 和反向代理。在服务器上克隆仓库，然后：
 
 1. `cp .env.docker.example .env && chmod 600 .env`，填写 SSO 客户端 ID 与密钥。
