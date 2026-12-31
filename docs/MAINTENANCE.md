@@ -4,11 +4,13 @@
 
 ## 1. 生产环境与已知边界
 
-> **切换状态：** 仓库已改为 Docker 单容器 + SQLite，但**尚未部署到服务器**。旧域名 `tournaments.ourtaiko.org` 的 DNS 记录已由维护者删除，旧站不再对外提供；正式数据仍在 Atlas，按第 12 节迁移。`vercel.json` 关闭了 Vercel 的 Git 自动部署。
+> **切换状态：** Docker 单容器 + SQLite 已于 2026-12-31 部署上线。旧域名 `tournaments.ourtaiko.org` 的 DNS 记录已由维护者删除，旧站不再对外提供；旧数据仍在 Atlas，**决定不迁移**，新站从空的 SQLite 开始（第 12 节）。`vercel.json` 关闭了 Vercel 的 Git 自动部署。
 
 | 项目 | 当前约定 |
 | --- | --- |
-| 网站 | `https://t.ot.sakura-bot.cn`，尚未启用 |
+| 网站 | `https://t.ot.sakura-bot.cn` |
+| 服务器 | 与 `viewer.sakura-bot.cn` 同机；目录 `/root/ourtaiko-tournaments`（`compose.yaml` 与 `.env`），宿主机端口 3005，Compose 插件 v2.14.0。镜像在本地构建后上传，服务器上没有仓库 |
+| 反向代理与证书 | `/www/server/panel/vhost/nginx/t.ot.sakura-bot.cn.conf`；证书由 `acme.sh --webroot` 签发到 `/www/server/panel/vhost/cert/t.ot.sakura-bot.cn/`，自动续期并重载 Nginx |
 | 仓库 / 主分支 | `OurTaiko/OurTaikoTournaments` / `main` |
 | 运行方式 | 一个 Docker 容器（`compose.yaml` 的 `app` 服务），Node.js 24，同一进程提供页面、静态资源、图片优化和 API |
 | 构建 | `Dockerfile` → `npm run build` → `next build --webpack`（standalone 输出）+ `scripts/assemble-standalone.mjs` |
@@ -332,7 +334,7 @@ GitHub Actions（`.github/workflows/ci.yml`）在 PR 和 `main` 上执行 lint�
 服务器需要 Docker Engine、Compose v2 和反向代理。在服务器上克隆仓库，然后：
 
 1. `cp .env.docker.example .env && chmod 600 .env`，填写 SSO 客户端 ID 与密钥。
-2. **先放入数据库，再首次启动。** 从 Atlas 切换见第 12 节。如果先启动了服务，会生成空数据库，此后导入会被拒绝。
+2. 不需要准备数据库，首次启动时自动建立空库。
 3. `docker compose up -d --build --wait`，等待健康检查通过。
 4. 配置反向代理（以 Nginx / OpenResty 为例），证书按服务器现有方式管理：
 
@@ -346,6 +348,8 @@ server {
     listen 443 ssl;
     server_name t.ot.sakura-bot.cn;
     # ssl_certificate / ssl_certificate_key ...
+    # 宝塔的 proxy.conf 对所有站点开启缓存，会长期保留更新前的页面。
+    proxy_cache off;
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
@@ -438,6 +442,8 @@ docker compose up -d --build --wait
 标准前缀为 `/api/tournaments/[series]/[edition]`，八猫杯为 `/api/tournaments/hachicats/20260927`，与页面路径保持一致。服务端按目录中的 `seriesSlug` 和 `edition` 精确匹配，解析到内部 ID `hachicats-20260927`，再读取原 `hachicats-20260927` / `demo` 数据；不拼接 URL 参数生成数据库键。未知系列或届次均返回 404。此前未发布的扁平 `/api/tournaments/hachicats-20260927` 路由已移除，最早的单赛事兼容 API 保持原样。
 
 ## 12. 从 Vercel + Atlas 切换到服务器
+
+> **决定（2026-12-31）：不迁移 Atlas 数据，新站从空的 SQLite 开始。** 上线时只执行了本节第 5 步。空库下已验证首页、两届存档、相册、OBS 与登录页正常；两届赛事接口返回 503，`status` 显示 `NOT PROVISIONED`，均属预期。第 1–4 步仅在日后需要归档或恢复旧数据时使用；服务启动后数据卷中已有数据库，第 3 步的导入会被拒绝。
 
 **状态：工具已完成并用隔离的 MongoDB 容器与合成数据验证；正式数据尚未迁移。** 迁移对 Atlas 只读，失败可以重来。
 
@@ -544,7 +550,7 @@ node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink
 
 `node tests/centurylink.test.mjs`（已加入 `npm test`）：排位 / 同分排序、三种比赛类型规则（G5/G6 Ban / 选曲同首轮）、逐首抽曲及 3:0 / 3:1 / 2:2、赛前连续逐首抽完、未录分时继续抽选、禁止批量抽取 / 替换 / 重排、旧四曲表兼容、阶段内不重复、加赛 / 决胜曲、晋级与最终排名、存储结构校验、公开过滤、API 权限与 revision、全部指定曲开赛前的匿名公开访问、重置后仍公开、重置备份。浏览器依赖测试覆盖新页面。原有 UI 验证包含排位录入与确认、G1 Ban / 选曲 / 录分。2026-09-30 在隔离 SQLite、本地生产构建中检查了 G5 Ban / 选曲 / 生成两曲 / 保存草稿、G12 逐首抽曲和比分自动保存、2:2 决胜曲 / 确认赛果 / 晋级、全部 6 首指定曲链接，以及 390px 手机布局（无横向溢出或浏览器错误）。npm test、typecheck、lint、npm run build 均通过。
 
-## 15. 赛事相册（本地实现，尚未发布）
+## 15. 赛事相册
 
 `/gallery` 按赛事展示所有相册：每场赛事一张封面（进入该赛事相册）加一条可横向滑动的胶片条；尚无照片的赛事列在「即将到来」。`/hachicats/20260927/gallery` 为八猫杯相册：全幅封面、可吸顶的章节导航（赛场、对决、颁奖、相聚），每章一张宽幅主图加瀑布流。点击任意照片打开灯箱，支持左右方向键、手机左右滑动、Esc 关闭，并预加载前后两张。入口：首页标题区「浏览赛事」旁的「赛事相册」按钮进入 `/gallery`；首页赛事卡片 → `/hachicats/20260927` → 赛事标题下方的「赛事相册」按钮进入该赛事相册。两个页面都是静态预渲染（○），不读取数据库或接口。
 
@@ -562,7 +568,7 @@ node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink
 
 桌面与手机 375px 视口检查封面、章节导航、瀑布流、`/gallery` 胶片条滑动及灯箱（方向键、滑动、Esc）；页面不应出现横向滚动。不发布未经主办方同意公开的照片。
 
-## 16. 样式：Tailwind CSS（本地实现，尚未发布）
+## 16. 样式：Tailwind CSS
 
 全站样式已从手写 CSS 迁移为 Tailwind CSS v4 工具类，写在各组件的 `className` 上；`components/gallery/gallery.css` 已删除，`app/globals.css` 不再包含组件样式。
 
@@ -573,7 +579,7 @@ node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink
 - **shadcn 组件：** 原来通过全局 `[data-slot=…]` 选择器覆盖的样式（遮罩颜色、抽屉关闭按钮、确认框圆角与阴影、说明文字行高）已直接写进 `components/ui/sheet.tsx`、`alert-dialog.tsx`；`TabsTrigger` 去掉了 `transition-all`，使用站点统一的按钮过渡。
 - **测试：** `tests/match-summary.test.mjs` 按结构（`<h4>` 与列表）而不是 CSS 类名检查选曲记录，修改样式不应影响它。
 
-### OurTaiko 太鼓视觉（2026-10-10，本地实现，尚未发布）
+### OurTaiko 太鼓视觉（2026-10-10）
 
 目录、登录、八猫杯存档、世纪汇存档、相册及 OBS 控件统一使用暖白纸面、深棕正文、红蓝强调和圆体。目录首屏使用柔化太鼓背景与两侧装饰贴纸，赛事卡片为桌面双列、手机单列；其他页面保持信息和操作优先。主操作按钮使用深红底、深棕描边和实体底影，辅助按钮采用浅黄 / 浅青；表单、比赛卡片与表格仅使用细分隔线。焦点轮廓为蓝色，按钮位移遵循减少动态效果偏好。
 
@@ -589,7 +595,7 @@ node scripts/archive-tournament.mjs https://tournaments.ourtaiko.org centurylink
 
 迁移前后在本地隔离 SQLite 演示服务中，对首页、登录页（登录前后）、八猫杯存档全部 tab、比赛详情、世纪汇全部 tab 及排位 / 曲库 / 指南 / 管理、进行中与已结束比赛详情、录分编辑器（进行中、待开始）、选手编辑表单、重置确认框、两个相册页及灯箱，分别在 1280×900 和 375×812 视口下逐元素比对了约 100 项计算样式（含 `::before` / `::after`）。除以下不可见差异外全部一致：零宽边框的颜色 / 线型、Tailwind 阴影栈中的透明层、相册动画 keyframes 改名、灯箱中仅供读屏的标题获得 `sr-only` 的 −1px 外边距。悬停 / 焦点等交互状态未逐项比对，按原 CSS 逐条转写。
 
-## 17. OBS 对阵控件（本地实现，尚未发布）
+## 17. OBS 对阵控件
 
 入口为 `/<系列>/<日期>/obs`，由 `app/[series]/[edition]/obs/page.tsx` 按赛事目录和服务端注册表校验；未知系列或届次返回 404。目前两场赛事均已存档，页面不再提供控件链接。页面无需登录，没有管理操作；不增加写入接口或修改赛事数据。
 

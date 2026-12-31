@@ -43,7 +43,7 @@ OurTaiko 社区的太鼓赛事网站：Next.js 16（App Router，webpack 构建�
 
 ## 必须保留的约定
 
-- 生产形态是单个 Docker 容器 + SQLite（数据卷中的 `/data/tournaments.sqlite`），**尚未部署**；旧域名已停止解析，正式数据仍在 Atlas，切换见维护手册第 12 节。不要恢复 MongoDB 适配器，不要引入第二个数据库或多副本。不要清理服务器上其他服务的容器或数据，不要运行 `docker compose down -v`。
+- 生产形态是单个 Docker 容器 + SQLite（数据卷中的 `/data/tournaments.sqlite`），2026-12-31 部署在 `https://t.ot.sakura-bot.cn`（维护手册第 1 节）；旧域名已停止解析，旧数据仍在 Atlas，决定不迁移，见维护手册第 12 节。不要恢复 MongoDB 适配器，不要引入第二个数据库或多副本。不要清理服务器上其他服务的容器或数据，不要运行 `docker compose down -v`。
 - 正式赛事键为 `hachicats-20260927`（演示 `demo`）和 `centurylink-20261227`（演示 `demo-centurylink`，赛制见维护手册第 14 节）。本地验证使用独立的 SQLite 文件，不要使用服务器数据库副本录分。
 - 用户要求修改功能或部署，不等于要求重置正式赛事。发布前后保留并核对现有比分、选曲、胜者、晋级和 revision。
 - 赛事整届状态（名册、比赛、比分）在 `tournaments.body`，人员在 `tournaments.people`，`data/players.json` 仅用于 `manage init` / 本地初始化；正式曲库在 `song_libraries`。表结构变更只能在 `lib/sqlite.ts` 的 `migrations` 末尾追加。正式赛事不会被请求自动创建，只能用维护命令初始化。不要把未公布的指定曲写进源码、文档、测试、种子、日志、提交说明或前端构建产物。已结束赛事的静态存档（`data/archive/`）只能由 `scripts/archive-tournament.mjs` 从公开接口生成，仅含已公布数据，`tests/archive.test.mjs` 负责校验。
