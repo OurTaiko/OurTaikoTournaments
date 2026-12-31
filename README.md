@@ -10,7 +10,7 @@
 
 OBS 对阵控件位于 `/<系列>/<日期>/obs`，例如 `/centurylink/20261227/obs`。目前两场赛事均已存档，控件只显示「赛事已结束」；以下为进行中赛事的行为。在 OBS 添加「浏览器」来源并填写完整网址，建议宽 960、高 720，背景透明，无需登录。已公布且进行中的对阵按机台排序，多场每 3 秒轮换、500ms 淡入淡出；单场固定显示，无比赛时显示等待状态。使用与验证见维护手册第 17 节（本地实现，尚未发布）。
 
-- 正式网站：[tournaments.ourtaiko.org](https://tournaments.ourtaiko.org)
+- 正式网站：[tournaments.ourtaiko.org](https://tournaments.ourtaiko.org)（切换到服务器后改为 `t.ot.sakura-bot.cn`）
 - 运行方式：一个 Docker 容器（Next.js 同时提供页面与 API）+ SQLite 单文件数据库，登录使用既有 OurTaiko SSO。**服务器尚未部署，线上暂时仍是 Vercel + Atlas 旧版本**，切换步骤见维护手册第 12 节。
 - 维护入口：[维护手册](docs/MAINTENANCE.md)；Codex / 其他代码助手先读 [AGENTS.md](AGENTS.md)。
 
