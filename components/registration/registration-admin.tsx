@@ -2,8 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import * as s from "@/components/styles";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { RegistrationAdminView, RegistrationStatus, ReviewedRegistration } from "@/lib/registration";
 import { card, errorBox, field, formatTime, hint, input, messageOf, RatingText, request, StatusTag } from "./shared";
+
+const filters = { all: "全部", pending: "待审核", reviewed: "已审核" };
+type Filter = keyof typeof filters;
+const matches = (filter: Filter, status: RegistrationStatus) => filter === "all" || (filter === "pending") === (status === "pending");
 
 type Send = (action: Record<string, unknown>) => Promise<boolean>;
 
@@ -17,6 +22,7 @@ function localInput(iso: string | null) {
 export default function RegistrationAdmin({ path, onSettings }: { path: string; onSettings: () => Promise<void> }) {
   const url = path + "/registrations";
   const [data, setData] = useState<RegistrationAdminView | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -51,7 +57,15 @@ export default function RegistrationAdmin({ path, onSettings }: { path: string; 
       <Settings key={data.settingsVersion} data={data} busy={busy} send={send} />
       <p className="mt-8 mb-3 text-[13px] text-muted-foreground">共 {data.registrations.length} 人：待审核 {count("pending")}，已通过 {count("approved")}，未通过 {count("rejected")}</p>
       {data.registrations.length === 0 ? <p className={s.emptyLive}>还没有人报名。</p>
-        : <ul className="grid gap-3 list-none p-0 m-0">{data.registrations.map(entry => <Entry key={entry.userId + entry.version} entry={entry} busy={busy} send={send} />)}</ul>}
+        : <>
+          <Tabs value={filter} onValueChange={value => setFilter(value as Filter)} className="mb-3"><TabsList aria-label="按审核状态筛选" className="h-11!">
+            {Object.entries(filters).map(([value, label]) => <TabsTrigger key={value} value={value} className="px-4">{label}</TabsTrigger>)}
+          </TabsList></Tabs>
+          {!data.registrations.some(entry => matches(filter, entry.status)) && <p className={s.emptyLive} role="status">没有{filters[filter]}的报名。</p>}
+          {/* Filtered entries are hidden, not removed, so a message being written survives switching. */}
+          <ul className="grid gap-3 list-none p-0 m-0">{data.registrations.map(entry => <Entry key={entry.userId + entry.version} entry={entry}
+            hidden={!matches(filter, entry.status)} busy={busy} send={send} />)}</ul>
+        </>}
     </>}
   </section>;
 }
@@ -76,13 +90,13 @@ function Settings({ data, busy, send }: { data: RegistrationAdminView; busy: boo
   </form>;
 }
 
-function Entry({ entry, busy, send }: { entry: ReviewedRegistration; busy: boolean; send: Send }) {
+function Entry({ entry, hidden, busy, send }: { entry: ReviewedRegistration; hidden: boolean; busy: boolean; send: Send }) {
   const [reviewNote, setReviewNote] = useState(entry.reviewNote);
   const review = (change: Partial<Pick<ReviewedRegistration, "status">>) => void send({
     type: "review", userId: entry.userId, version: entry.version, status: entry.status, reviewNote, ...change,
   });
   const name = entry.nickname ?? "昵称无法获取";
-  return <li className="p-5 bg-card border border-line rounded-[12px] text-[14px] wrap-anywhere mobile:p-4">
+  return <li hidden={hidden} className="p-5 bg-card border border-line rounded-[12px] text-[14px] wrap-anywhere mobile:p-4">
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0"><b className="text-[16px]">{name}</b>
         <p className={hint}>账号 ID：{entry.userId} · 报名于 {formatTime(entry.createdAt)}</p></div>
